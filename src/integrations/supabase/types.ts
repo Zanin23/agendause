@@ -162,7 +162,7 @@ export type Database = {
       }
       company_notes: {
         Row: {
-          company: string
+          company: string | null
           content: string
           created_at: string
           id: string
@@ -172,7 +172,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
-          company: string
+          company?: string | null
           content: string
           created_at?: string
           id?: string
@@ -182,7 +182,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
-          company?: string
+          company?: string | null
           content?: string
           created_at?: string
           id?: string

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { StickyNote, Plus, Trash2, Pencil, Save, X, Building2, CalendarDays, PlusCircle, Search, Feather, Paperclip, FileText, Image as ImageIcon, Download, Loader2, ListChecks } from "lucide-react";
+import { StickyNote, Plus, Trash2, Pencil, Save, X, Building2, CalendarDays, PlusCircle, Search, Feather, Paperclip, FileText, Image as ImageIcon, Download, Loader2, ListChecks, Camera, PenLine, Eraser } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { AppHeader } from "@/components/AppHeader";
@@ -22,7 +22,7 @@ import { toast } from "sonner";
 type Note = {
   id: string;
   user_id: string;
-  company: string;
+  company: string | null;
   note_date: string;
   content: string;
   created_at: string;
@@ -101,6 +101,8 @@ const Notes = () => {
   const composerVariant = useComposerVariant();
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const handwritingCanvasRef = useRef<HTMLCanvasElement>(null);
+  const isDrawingRef = useRef(false);
   const [notes, setNotes] = useState<Note[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -109,6 +111,8 @@ const Notes = () => {
   const [loading, setLoading] = useState(true);
 
   const [selectedCompany, setSelectedCompany] = useState<string>("");
+  const [freeNotesMode, setFreeNotesMode] = useState(false);
+  const [handwritingOpen, setHandwritingOpen] = useState(false);
   const [companyInput, setCompanyInput] = useState("");
   const [noteDate, setNoteDate] = useState(todayStr());
   const [content, setContent] = useState("");
@@ -135,7 +139,7 @@ const Notes = () => {
     setNotes(list);
     setAttachments(((attRes as any)?.data ?? []) as Attachment[]);
     const setNames = new Set<string>();
-    list.forEach((n) => setNames.add(n.company));
+    list.forEach((n) => n.company && setNames.add(n.company));
     (trainingsRes.data ?? []).forEach((t: any) => t.client && setNames.add(t.client));
     setCompanies(Array.from(setNames).sort((a, b) => a.localeCompare(b, "pt-BR")));
     setLoading(false);
@@ -145,13 +149,78 @@ const Notes = () => {
     load();
   }, []);
 
+  useEffect(() => {
+    if (!handwritingOpen || !handwritingCanvasRef.current) return;
+    const canvas = handwritingCanvasRef.current;
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = "#172033";
+    context.lineWidth = 7;
+    context.lineCap = "round";
+    context.lineJoin = "round";
+  }, [handwritingOpen]);
+
+  const getCanvasPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = event.currentTarget;
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - bounds.left) * (canvas.width / bounds.width),
+      y: (event.clientY - bounds.top) * (canvas.height / bounds.height),
+    };
+  };
+
+  const beginHandwriting = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const context = event.currentTarget.getContext("2d");
+    if (!context) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const point = getCanvasPoint(event);
+    context.beginPath();
+    context.moveTo(point.x, point.y);
+    isDrawingRef.current = true;
+  };
+
+  const drawHandwriting = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current) return;
+    const context = event.currentTarget.getContext("2d");
+    if (!context) return;
+    const point = getCanvasPoint(event);
+    context.lineTo(point.x, point.y);
+    context.stroke();
+  };
+
+  const finishHandwriting = () => {
+    isDrawingRef.current = false;
+  };
+
+  const clearHandwriting = () => {
+    const canvas = handwritingCanvasRef.current;
+    const context = canvas?.getContext("2d");
+    if (!canvas || !context) return;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  };
+
+  const addHandwritingToNote = () => {
+    const canvas = handwritingCanvasRef.current;
+    if (!canvas) return;
+    canvas.toBlob((blob) => {
+      if (!blob) return toast.error("Não foi possível criar a imagem da anotação.");
+      const file = new File([blob], `anotacao-manual-${Date.now()}.png`, { type: "image/png" });
+      setPendingFiles((current) => [...current, file]);
+      setHandwritingOpen(false);
+      toast.success("Anotação manuscrita anexada");
+    }, "image/png");
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
-    const company = (selectedCompany || companyInput).trim();
-    if (!company) return toast.error("Selecione ou informe uma empresa");
+    const company = freeNotesMode ? null : (selectedCompany || companyInput).trim() || null;
+    if (!freeNotesMode && !company) return toast.error("Selecione ou informe uma empresa");
     if (!content.trim() && pendingFiles.length === 0)
-      return toast.error("Escreva uma anotação ou anexe um arquivo");
+      return toast.error("Escreva uma anotação, faça um desenho ou anexe um arquivo");
     setSaving(true);
     const { data: inserted, error } = await supabase.from("company_notes").insert(({
       user_id: user.id,
@@ -171,7 +240,7 @@ const Notes = () => {
     setContent("");
     setCompanyInput("");
     setPendingFiles([]);
-    if (!selectedCompany) setSelectedCompany(company);
+    if (!freeNotesMode && !selectedCompany && company) setSelectedCompany(company);
     load();
   };
 
@@ -211,7 +280,7 @@ const Notes = () => {
   const openAttachment = async (att: Attachment) => {
     const { data, error } = await supabase.storage
       .from("note-attachments")
-      .createSignedUrl(att.storage_path, 60 * 10, { download: att.file_name });
+      .createSignedUrl(att.storage_path, 60 * 10, isImage(att.mime_type) ? undefined : { download: att.file_name });
     if (error || !data) return toast.error(error?.message || "Não foi possível gerar o link");
     window.open(data.signedUrl, "_blank");
   };
@@ -292,9 +361,10 @@ const Notes = () => {
   };
 
   const visibleNotes = useMemo(() => {
+    if (freeNotesMode) return notes.filter((n) => n.company === null);
     if (!selectedCompany) return [];
     return notes.filter((n) => n.company === selectedCompany);
-  }, [notes, selectedCompany]);
+  }, [notes, selectedCompany, freeNotesMode]);
 
   const groupedByDate = useMemo(() => {
     const map = new Map<string, Note[]>();
@@ -308,7 +378,7 @@ const Notes = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <SEO title="Anotações por empresa" description="Registre anotações por empresa e data." path="/anotacoes" />
+      <SEO title="Anotações" description="Registre anotações por empresa ou crie notas livres com texto, desenho e fotos." path="/anotacoes" />
       <AppHeader />
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
         <div className="flex items-center gap-2 mb-6">
@@ -390,6 +460,21 @@ const Notes = () => {
             </div>
 
             <ul className="max-h-[60vh] min-w-0 overflow-y-auto -mx-2 pr-1">
+              <li>
+                <button
+                  type="button"
+                  onClick={() => { setFreeNotesMode(true); setSelectedCompany(""); }}
+                  className={`group min-w-0 w-full text-left px-2 py-2.5 flex items-center gap-3 border-b border-border/50 transition-colors ${freeNotesMode ? "text-primary" : "hover:text-foreground text-muted-foreground"}`}
+                >
+                  <span className={`flex h-8 w-8 items-center justify-center rounded-md shrink-0 ${freeNotesMode ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground group-hover:bg-primary/15 group-hover:text-primary"}`}>
+                    <StickyNote className="h-4 w-4" />
+                  </span>
+                  <span className="flex-1 min-w-0 truncate text-sm font-medium">Anotações livres</span>
+                  <span className="shrink-0 text-[10px] tracking-widest uppercase text-muted-foreground/70">
+                    {String(notes.filter((n) => !n.company).length).padStart(2, "0")}
+                  </span>
+                </button>
+              </li>
               {filteredCompanies.length === 0 && (
                 <li className="px-2 py-3 text-sm text-muted-foreground italic">
                   Nenhuma empresa ainda.
@@ -397,11 +482,11 @@ const Notes = () => {
               )}
               {filteredCompanies.map((c) => {
                 const count = notes.filter((n) => n.company === c).length;
-                const active = selectedCompany === c;
+                const active = !freeNotesMode && selectedCompany === c;
                 return (
                   <li key={c}>
                     <button
-                      onClick={() => setSelectedCompany(c)}
+                      onClick={() => { setFreeNotesMode(false); setSelectedCompany(c); }}
                       className={`group min-w-0 w-full text-left px-2 py-2.5 flex items-center gap-3 border-b border-border/50 transition-colors ${
                         active ? "text-primary" : "hover:text-foreground text-muted-foreground"
                       }`}
@@ -437,7 +522,7 @@ const Notes = () => {
               className={`composer-card ${composerVariant === 1 ? "composer-card--alt" : ""} paper-surface rounded-2xl border border-border/70 p-6 sm:p-7 relative overflow-hidden`}
             >
               <span className="composer-sheen" aria-hidden="true" />
-              <div className="relative flex items-center justify-between mb-5">
+              <div className="relative flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-2 text-[11px] tracking-[0.28em] uppercase text-primary/80">
                   <Feather className="h-3.5 w-3.5 feather-float" />
                   <span className="relative">
@@ -445,14 +530,25 @@ const Notes = () => {
                     <span className="ink-underline absolute -bottom-1 left-0 right-0" aria-hidden="true" />
                   </span>
                 </div>
-                <div className="hidden sm:block text-[11px] tracking-[0.22em] uppercase text-muted-foreground">
-                  {selectedCompany || "Empresa não selecionada"}
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={freeNotesMode ? "default" : "outline"}
+                  className="gap-1.5 rounded-full text-xs"
+                  onClick={() => {
+                    const nextMode = !freeNotesMode;
+                    setFreeNotesMode(nextMode);
+                    if (nextMode) setSelectedCompany("");
+                  }}
+                >
+                  <StickyNote className="h-3.5 w-3.5" />
+                  {freeNotesMode ? "Anotação livre selecionada" : "Criar anotação livre"}
+                </Button>
               </div>
 
               <form onSubmit={submit} className="relative space-y-5">
-                <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_180px]">
-                  <div className="min-w-0 space-y-1.5">
+                <div className={`grid min-w-0 grid-cols-1 gap-4 ${freeNotesMode ? "sm:grid-cols-1" : "sm:grid-cols-[minmax(0,1fr)_180px]"}`}>
+                  {!freeNotesMode && <div className="min-w-0 space-y-1.5">
                     <Label
                       htmlFor={companies.length > 0 ? "note-company-select" : "note-company-input"}
                       className="text-[11px] tracking-[0.22em] uppercase text-muted-foreground"
@@ -485,7 +581,7 @@ const Notes = () => {
                         className="mt-2 bg-transparent border-x-0 border-t-0 border-b rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
                       />
                     )}
-                  </div>
+                  </div>}
                   <div className="space-y-1.5">
                     <Label htmlFor="note-date" className="text-[11px] tracking-[0.22em] uppercase text-muted-foreground">
                       Dia
@@ -504,15 +600,26 @@ const Notes = () => {
                     <Label htmlFor="note-content" className="text-[11px] tracking-[0.22em] uppercase text-muted-foreground">
                       Anotação
                     </Label>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-8 gap-1.5 rounded-full text-xs"
-                      onClick={() => appendChecklistItem(content, setContent, contentTextareaRef)}
-                    >
-                      <ListChecks className="h-3.5 w-3.5" /> Adicionar item de checklist
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 rounded-full text-xs"
+                        onClick={() => appendChecklistItem(content, setContent, contentTextareaRef)}
+                      >
+                        <ListChecks className="h-3.5 w-3.5" /> Checklist
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 rounded-full text-xs"
+                        onClick={() => setHandwritingOpen(true)}
+                      >
+                        <PenLine className="h-3.5 w-3.5" /> Escrever à mão
+                      </Button>
+                    </div>
                   </div>
                   <Textarea
                     id="note-content"
@@ -520,19 +627,36 @@ const Notes = () => {
                     rows={9}
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
-                    placeholder="Escreva aqui o que precisa registrar sobre esta empresa neste dia…\n\nUse “Adicionar item de checklist” para criar tarefas marcáveis."
+                    placeholder={freeNotesMode
+                      ? "Escreva livremente suas ideias, lembretes e rascunhos…"
+                      : "Escreva aqui o que precisa registrar sobre esta empresa neste dia…"}
                     className="min-h-[240px] resize-y bg-background/40 border-border/70 rounded-lg text-base leading-7 focus-visible:border-primary sm:min-h-[280px]"
                   />
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3 flex-wrap">
                     <label className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.22em] uppercase text-primary hover:text-primary/80 cursor-pointer transition-colors">
-                      <Paperclip className="h-3.5 w-3.5" />
-                      Anexar
+                      <Paperclip className="h-3.5 w-3.5" /> Anexar arquivo
                       <input
                         type="file"
                         multiple
                         aria-label="Adicionar anexos à nova anotação"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const files = e.target.files ? Array.from(e.target.files) : [];
+                          setPendingFiles((p) => [...p, ...files]);
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] tracking-[0.22em] uppercase text-primary hover:text-primary/80 cursor-pointer transition-colors">
+                      <Camera className="h-3.5 w-3.5" /> Foto
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        multiple
+                        aria-label="Adicionar fotos à anotação"
                         className="sr-only"
                         onChange={(e) => {
                           const files = e.target.files ? Array.from(e.target.files) : [];
@@ -579,30 +703,66 @@ const Notes = () => {
               </form>
             </div>
 
+            <Dialog open={handwritingOpen} onOpenChange={setHandwritingOpen}>
+              <DialogContent className="max-w-3xl">
+                <DialogHeader>
+                  <DialogTitle>Escreva ou desenhe à mão</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-muted-foreground">
+                  Use o mouse, caneta digital ou o dedo na tela. O desenho será salvo como imagem anexada à anotação.
+                </p>
+                <canvas
+                  ref={handwritingCanvasRef}
+                  width={1200}
+                  height={440}
+                  aria-label="Área para escrever ou desenhar à mão"
+                  className="w-full touch-none rounded-xl border border-border bg-white shadow-inner"
+                  style={{ aspectRatio: "30 / 11" }}
+                  onPointerDown={beginHandwriting}
+                  onPointerMove={drawHandwriting}
+                  onPointerUp={finishHandwriting}
+                  onPointerCancel={finishHandwriting}
+                  onLostPointerCapture={finishHandwriting}
+                />
+                <div className="flex flex-wrap justify-between gap-2">
+                  <Button type="button" variant="outline" onClick={clearHandwriting}>
+                    <Eraser className="h-4 w-4" /> Limpar
+                  </Button>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="ghost" onClick={() => setHandwritingOpen(false)}>Cancelar</Button>
+                    <Button type="button" onClick={addHandwritingToNote}>
+                      <Save className="h-4 w-4" /> Anexar desenho
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+
             {/* Lista */}
-            {!selectedCompany ? (
+            {!selectedCompany && !freeNotesMode ? (
               <div className="text-center py-16 px-6 border border-dashed border-border/60 rounded-2xl">
                 <CalendarDays className="h-7 w-7 text-primary/60 mx-auto mb-3" />
-                <p className="font-display text-2xl">Escolha uma empresa para começar</p>
+                <p className="font-display text-2xl">Escolha uma empresa ou crie uma anotação livre</p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  As anotações aparecerão organizadas por data.
+                  As anotações ficam organizadas por data; as livres não precisam estar ligadas a um cliente.
                 </p>
               </div>
             ) : loading ? (
               <div className="text-sm italic text-muted-foreground">Carregando…</div>
             ) : groupedByDate.length === 0 ? (
               <div className="text-center py-16 px-6 border border-dashed border-border/60 rounded-2xl">
-                <p className="font-display text-2xl">Nada anotado ainda</p>
+                <p className="font-display text-2xl">{freeNotesMode ? "Nenhuma anotação livre ainda" : "Nada anotado ainda"}</p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Comece registrando a primeira observação sobre{" "}
-                  <strong className="text-foreground not-italic">{selectedCompany}</strong>.
+                  {freeNotesMode
+                    ? "Escreva um rascunho, faça uma anotação à mão ou anexe fotos sem vincular a um cliente."
+                    : <>Comece registrando a primeira observação sobre <strong className="text-foreground not-italic">{selectedCompany}</strong>.</>}
                 </p>
               </div>
             ) : (
               <div className="space-y-10">
                 <div className="flex min-w-0 items-baseline justify-between gap-3">
                   <h2 className="min-w-0 flex-1 break-words font-display text-2xl leading-tight sm:text-3xl">
-                    {selectedCompany}
+                    {freeNotesMode ? "Anotações livres" : selectedCompany}
                   </h2>
                   <span className="shrink-0 text-[11px] tracking-[0.22em] uppercase text-muted-foreground">
                     {visibleNotes.length} {visibleNotes.length === 1 ? "entrada" : "entradas"}
@@ -751,7 +911,7 @@ const Notes = () => {
                                     </p>
                                   </div>
                                   {user?.id === n.user_id && (
-                                    <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                    <div className="flex gap-1 shrink-0">
                                       <label
                                         className="h-8 w-8 inline-flex items-center justify-center rounded-md hover:bg-muted cursor-pointer text-muted-foreground hover:text-foreground"
                                         title="Anexar arquivo"
@@ -764,7 +924,7 @@ const Notes = () => {
                                         <input
                                           type="file"
                                           multiple
-                                          aria-label={`Adicionar anexo à anotação de ${n.company}`}
+                                          aria-label={`Adicionar anexo à anotação ${n.company ? `de ${n.company}` : "livre"}`}
                                           className="sr-only"
                                           onChange={(e) => addFilesToExistingNote(n.id, e.target.files)}
                                         />
@@ -774,7 +934,7 @@ const Notes = () => {
                                         variant="ghost"
                                         className="h-8 w-8"
                                         onClick={() => startEdit(n)}
-                                        aria-label={`Editar anotação de ${n.company}, ${formatDateLong(n.note_date)}`}
+                                        aria-label={`Editar anotação ${n.company ? `de ${n.company}` : "livre"}, ${formatDateLong(n.note_date)}`}
                                       >
                                         <Pencil className="h-4 w-4" />
                                       </Button>
@@ -783,7 +943,7 @@ const Notes = () => {
                                         variant="ghost"
                                         className="h-8 w-8 text-destructive"
                                         onClick={() => remove(n.id)}
-                                        aria-label={`Remover anotação de ${n.company}, ${formatDateLong(n.note_date)}`}
+                                        aria-label={`Remover anotação ${n.company ? `de ${n.company}` : "livre"}, ${formatDateLong(n.note_date)}`}
                                       >
                                         <Trash2 className="h-4 w-4" />
                                       </Button>
