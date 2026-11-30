@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { StickyNote, Plus, Trash2, Pencil, Save, X, Building2, CalendarDays, PlusCircle, Search, Feather, Paperclip, FileText, Image as ImageIcon, Download, Loader2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { StickyNote, Plus, Trash2, Pencil, Save, X, Building2, CalendarDays, PlusCircle, Search, Feather, Paperclip, FileText, Image as ImageIcon, Download, Loader2, ListChecks } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { AppHeader } from "@/components/AppHeader";
@@ -46,6 +46,19 @@ const formatBytes = (n?: number | null) => {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 };
 const isImage = (mime?: string | null) => !!mime && mime.startsWith("image/");
+const CHECKLIST_ITEM = /^([☐☑])\s?(.*)$/;
+const appendChecklistItem = (
+  value: string,
+  setValue: (value: string) => void,
+  textareaRef: { current: HTMLTextAreaElement | null },
+) => {
+  const nextValue = `${value}${value && !value.endsWith("\n") ? "\n" : ""}☐ `;
+  setValue(nextValue);
+  requestAnimationFrame(() => {
+    textareaRef.current?.focus();
+    textareaRef.current?.setSelectionRange(nextValue.length, nextValue.length);
+  });
+};
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
@@ -86,6 +99,8 @@ const initials = (name: string) =>
 const Notes = () => {
   const { user } = useAuth();
   const composerVariant = useComposerVariant();
+  const contentTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
@@ -235,6 +250,20 @@ const Notes = () => {
     if (error) return toast.error(error.message);
     setEditingId(null);
     load();
+  };
+
+  const toggleChecklistItem = async (note: Note, lineIndex: number) => {
+    const lines = note.content.split("\n");
+    const match = lines[lineIndex]?.match(CHECKLIST_ITEM);
+    if (!match) return;
+    lines[lineIndex] = `${match[1] === "☐" ? "☑" : "☐"} ${match[2]}`;
+    const updatedContent = lines.join("\n");
+    setNotes((current) => current.map((item) => item.id === note.id ? { ...item, content: updatedContent } : item));
+    const { error } = await supabase.from("company_notes").update({ content: updatedContent }).eq("id", note.id);
+    if (error) {
+      setNotes((current) => current.map((item) => item.id === note.id ? { ...item, content: note.content } : item));
+      toast.error(error.message);
+    }
   };
 
   const filteredCompanies = useMemo(() => {
@@ -470,17 +499,29 @@ const Notes = () => {
                     />
                   </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="note-content" className="text-[11px] tracking-[0.22em] uppercase text-muted-foreground">
-                    Anotação
-                  </Label>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="note-content" className="text-[11px] tracking-[0.22em] uppercase text-muted-foreground">
+                      Anotação
+                    </Label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 gap-1.5 rounded-full text-xs"
+                      onClick={() => appendChecklistItem(content, setContent, contentTextareaRef)}
+                    >
+                      <ListChecks className="h-3.5 w-3.5" /> Adicionar item de checklist
+                    </Button>
+                  </div>
                   <Textarea
                     id="note-content"
-                    rows={3}
+                    ref={contentTextareaRef}
+                    rows={9}
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
-                    placeholder="Escreva aqui o que precisa registrar sobre esta empresa neste dia…"
-                    className="bg-background/40 border-border/70 rounded-lg text-[15px] leading-relaxed resize-none focus-visible:border-primary"
+                    placeholder="Escreva aqui o que precisa registrar sobre esta empresa neste dia…\n\nUse “Adicionar item de checklist” para criar tarefas marcáveis."
+                    className="min-h-[240px] resize-y bg-background/40 border-border/70 rounded-lg text-base leading-7 focus-visible:border-primary sm:min-h-[280px]"
                   />
                 </div>
                 <div className="flex items-center justify-between">
@@ -597,15 +638,29 @@ const Notes = () => {
                             <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-r bg-primary/0 group-hover:bg-primary/70 transition-colors" />
                             <div className="p-4 sm:p-5">
                               {editingId === n.id ? (
-                                <div className="space-y-2">
+                                <div className="space-y-3">
                                   <Input
                                     type="date"
                                     aria-label="Data da anotação"
                                     value={editDate}
                                     onChange={(e) => setEditDate(e.target.value)}
                                   />
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs text-muted-foreground">Edite o texto ou inclua tarefas marcáveis.</span>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      className="h-8 gap-1.5 rounded-full text-xs"
+                                      onClick={() => appendChecklistItem(editContent, setEditContent, editTextareaRef)}
+                                    >
+                                      <ListChecks className="h-3.5 w-3.5" /> Adicionar item de checklist
+                                    </Button>
+                                  </div>
                                   <Textarea
-                                    rows={3}
+                                    ref={editTextareaRef}
+                                    rows={9}
+                                    className="min-h-[240px] resize-y text-base leading-7 sm:min-h-[280px]"
                                     aria-label="Texto da anotação"
                                     value={editContent}
                                     onChange={(e) => setEditContent(e.target.value)}
@@ -622,9 +677,32 @@ const Notes = () => {
                               ) : (
                                 <div className="flex items-start gap-3">
                                   <div className="flex-1 min-w-0">
-                                    <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground/95">
-                                      {n.content}
-                                    </p>
+                                    <div className="space-y-1 text-[15px] leading-relaxed text-foreground/95">
+                                      {n.content.split("\n").map((line, lineIndex) => {
+                                        const checklistItem = line.match(CHECKLIST_ITEM);
+                                        if (!checklistItem) {
+                                          return <p key={`${n.id}-line-${lineIndex}`} className="min-h-[1.5em] whitespace-pre-wrap">{line || " "}</p>;
+                                        }
+                                        const checked = checklistItem[1] === "☑";
+                                        return (
+                                          <button
+                                            key={`${n.id}-check-${lineIndex}`}
+                                            type="button"
+                                            onClick={() => toggleChecklistItem(n, lineIndex)}
+                                            disabled={user?.id !== n.user_id}
+                                            aria-label={`${checked ? "Desmarcar" : "Concluir"} tarefa: ${checklistItem[2] || "sem descrição"}`}
+                                            className="flex w-full items-start gap-2 rounded-md py-1 text-left enabled:hover:bg-muted/50 disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                          >
+                                            <span className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/50 bg-background"}`}>
+                                              {checked ? "✓" : null}
+                                            </span>
+                                            <span className={checked ? "text-muted-foreground line-through" : ""}>
+                                              {checklistItem[2] || "Nova tarefa — edite para adicionar uma descrição"}
+                                            </span>
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
                                     {(() => {
                                       const noteAtts = attachments.filter((a) => a.note_id === n.id);
                                       if (noteAtts.length === 0) return null;
