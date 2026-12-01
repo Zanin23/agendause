@@ -3,11 +3,13 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import { AuthProvider } from "@/hooks/useAuth";
+import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { WorkspaceProvider } from "@/hooks/useWorkspace";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
-import { CommandPalette } from "@/components/CommandPalette";
 
+const CommandPalette = lazy(() =>
+  import("@/components/CommandPalette").then(({ CommandPalette: Component }) => ({ default: Component })),
+);
 const Auth = lazy(() => import("./pages/Auth"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Home = lazy(() => import("./pages/Home"));
@@ -59,13 +61,23 @@ const queryClient = new QueryClient({
 
 const PageLoading = () => (
   <div
-    className="grid min-h-[50vh] place-items-center bg-background px-4 text-sm text-muted-foreground"
+    className="grid min-h-screen place-items-center bg-background px-4 text-sm text-muted-foreground"
     role="status"
     aria-live="polite"
   >
     Carregando página…
   </div>
 );
+
+const AuthenticatedCommandPalette = () => {
+  const { user } = useAuth();
+  if (!user) return null;
+  return (
+    <Suspense fallback={null}>
+      <CommandPalette />
+    </Suspense>
+  );
+};
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -74,7 +86,7 @@ const App = () => (
       <BrowserRouter>
         <AuthProvider>
           <WorkspaceProvider>
-            <CommandPalette />
+            <AuthenticatedCommandPalette />
             <Suspense fallback={<PageLoading />}>
               <Routes>
                 <Route path="/auth" element={<Auth />} />

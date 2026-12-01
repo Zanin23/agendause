@@ -212,8 +212,13 @@
     @apply border-border;
   }
 
+  html {
+    min-height: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
+    min-height: 100vh;
     font-family: var(--font-body, Archivo), system-ui, sans-serif;
     font-weight: var(--font-body-weight);
     font-size: 1rem;
@@ -1725,4 +1730,13 @@ html.theme-pedro body {
     color-mix(in oklch, var(--color-primary) 7%, transparent) 0 12px,
     transparent 12px 68px
   );
+}
+
+/* Texturas aplicadas ao body acompanham a página toda, inclusive o primeiro
+   quadro de carregamento, evitando que o fundo pare no meio da viewport. */
+html[class*="theme-"] body {
+  min-height: 100vh;
+  background-attachment: fixed;
+  background-repeat: repeat;
+  background-position: 0 0;
 }
