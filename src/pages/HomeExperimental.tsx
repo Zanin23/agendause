@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarDays,
   CalendarPlus,
+  Check,
   FileCheck2,
   ClipboardList,
   ClipboardCheck,
@@ -108,7 +109,7 @@ const HomeExperimental = () => {
       />
       <AppHeader />
       <main id="main-content" className="mx-auto max-w-6xl px-4 sm:px-6">
-        <section className="home-welcome mt-6 grid items-center gap-5 overflow-hidden rounded-3xl border border-border/70 p-5 shadow-sm sm:mt-8 sm:p-8 lg:grid-cols-[minmax(0,1fr)_12rem] lg:p-10">
+        <section className="home-welcome mt-6 grid items-center gap-5 overflow-hidden rounded-3xl border border-border/70 p-5 shadow-sm sm:mt-8 sm:p-8 md:grid-cols-[minmax(0,1fr)_12rem] lg:p-10">
           <div className="relative z-10 min-w-0">
             <p className="text-sm font-medium text-muted-foreground">{dateLabel}</p>
             <h1
@@ -123,10 +124,67 @@ const HomeExperimental = () => {
               Acesse uma área ou comece um novo treinamento.
             </p>
           </div>
-          <div className="home-geometry relative hidden h-40 w-48 justify-self-end lg:block" aria-hidden="true">
-            <span className="home-geometry-frame" />
-            <span className="home-geometry-square" />
-            <span className="home-geometry-rule" />
+          <div className="home-geometry relative hidden h-40 w-48 justify-self-end md:block" aria-hidden="true">
+            <div className="mini-ui-stack">
+              <div className="mini-ui-panel mini-ui-panel--back mini-ui-panel--back-three">
+                <div className="mini-ui-panel-heading">
+                  <span className="mini-ui-panel-dot" />
+                  <span className="mini-ui-panel-heading-line" />
+                  <span className="mini-ui-panel-menu"><i /><i /><i /></span>
+                </div>
+                <div className="mini-ui-chart-bars"><i /><i /><i /><i /><i /></div>
+                <span className="mini-ui-panel-footline" />
+              </div>
+
+              <div className="mini-ui-panel mini-ui-panel--back mini-ui-panel--back-two">
+                <div className="mini-ui-panel-heading">
+                  <span className="mini-ui-panel-dot" />
+                  <span className="mini-ui-panel-heading-line" />
+                  <span className="mini-ui-panel-menu"><i /><i /><i /></span>
+                </div>
+                <div className="mini-ui-checklist">
+                  <span><i /><b /></span>
+                  <span><i /><b /></span>
+                  <span><i /><b /></span>
+                </div>
+                <span className="mini-ui-panel-footline mini-ui-panel-footline--short" />
+              </div>
+
+              <div className="mini-ui-panel mini-ui-panel--back mini-ui-panel--back-one">
+                <div className="mini-ui-panel-heading">
+                  <span className="mini-ui-panel-dot" />
+                  <span className="mini-ui-panel-heading-line" />
+                  <span className="mini-ui-panel-menu"><i /><i /><i /></span>
+                </div>
+                <div className="mini-ui-activity-lines">
+                  <span><i /><b /></span>
+                  <span><i /><b /></span>
+                  <span><i /><b /></span>
+                </div>
+              </div>
+
+              <div className="mini-ui-panel mini-ui-panel--front">
+                <div className="mini-ui-front-heading">
+                  <span className="mini-ui-window-dots"><i /><i /><i /></span>
+                  <span className="mini-ui-front-heading-line" />
+                  <span className="mini-ui-status-dot" />
+                </div>
+                <div className="mini-ui-task-row">
+                  <span className="mini-ui-calendar-icon"><CalendarDays /></span>
+                  <span className="mini-ui-task-copy"><i /><i /></span>
+                  <span className="mini-ui-check"><Check /></span>
+                </div>
+                <div className="mini-ui-progress-track"><span /></div>
+                <div className="mini-ui-front-footer">
+                  <span className="mini-ui-avatar-dots"><i /><i /><i /></span>
+                  <span className="mini-ui-footer-line" />
+                  <span className="mini-ui-accent-chip" />
+                </div>
+              </div>
+            </div>
+            <span className="mini-ui-spark mini-ui-spark--one" />
+            <span className="mini-ui-spark mini-ui-spark--two" />
+            <span className="mini-ui-spark mini-ui-spark--three" />
           </div>
         </section>
 
