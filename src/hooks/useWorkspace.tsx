@@ -74,13 +74,14 @@ export const WorkspaceProvider = ({ children }: { children: ReactNode }) => {
       const cached = typeof window !== "undefined" ? localStorage.getItem("active_workspace_id") : null;
       let resolved: string | null = profileActive;
       if (!resolved && cached && list.some((w) => w.id === cached)) {
-        // restore from cache and persist back to profile
+        // restore from cache and persist in the background. The workspace id is
+        // already usable, so don't hold the first screen on an optional write.
         resolved = cached;
-        await supabase.from("profiles").update({ active_workspace_id: cached } as any).eq("id", userId);
+        void supabase.from("profiles").update({ active_workspace_id: cached } as any).eq("id", userId);
       }
       if (!resolved && list.length === 1) {
         resolved = list[0].id;
-        await supabase.from("profiles").update({ active_workspace_id: resolved } as any).eq("id", userId);
+        void supabase.from("profiles").update({ active_workspace_id: resolved } as any).eq("id", userId);
       }
       setActiveId(resolved);
       loadedForRef.current = userId;

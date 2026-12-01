@@ -8,7 +8,7 @@ import {
   startOfWeek,
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { ChevronLeft, ChevronRight, FileDown, CalendarPlus, Check, Sun, CalendarClock, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileDown, CalendarPlus, Check, CheckCircle2, Sun, CalendarClock, ZoomIn, ZoomOut, Maximize2 } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
 import { CreateTrainingDialog } from "@/components/CreateTrainingDialog";
 import useLogo from "@/assets/logo-use-sistemas-v2.png.asset.json";
@@ -50,7 +50,6 @@ type Training = {
 
 const BLUE = "#6F7FB8";
 const RED = "#E22B2B";
-const GREEN = "#1F9D55";
 const CALENDAR_DAY_WIDTH = 320;
 const CALENDAR_DAY_GAP = 12;
 /** Visitas com duração a partir de 8h são tratadas como "dia todo" (criadas com 600 min). */
@@ -912,9 +911,9 @@ const trainingVisual = (training: Training, confirmed: boolean) => {
     return { label: "Reagendada", accent: "#D97706", border: "#F4CF9C", background: "#FFF8ED", text: "#9A5700" };
   }
   if (training.confirmed_at || confirmed) {
-    return { label: "Confirmada", accent: GREEN, border: "#AFE0C3", background: "#F1FAF5", text: "#177642" };
+    return { label: "Confirmada", accent: "#15803D", border: "#86EFAC", background: "#F0FDF4", text: "#166534" };
   }
-  return { label: "Pendente", accent: "#D4A72C", border: "#E9D28B", background: "#FFFBEC", text: "#8B6500" };
+  return { label: "Pendente", accent: "#475569", border: "#CBD5E1", background: "#F1F5F9", text: "#334155" };
 };
 
 const AgendaEventCard = ({
@@ -1033,10 +1032,18 @@ const AgendaEventCard = ({
 
       <div className="mt-2 flex items-center gap-1.5 pr-16">
         <span
-          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[8px] font-semibold uppercase tracking-wide"
-          style={{ color: visual.text, background: `${visual.accent}18` }}
+          className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-bold uppercase tracking-wide"
+          style={{ color: visual.text, background: visual.background, borderColor: visual.border }}
         >
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: visual.accent }} />
+          {visual.label === "Confirmada" ? (
+            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+          ) : visual.label === "Pendente" ? (
+            <CalendarClock className="h-2.5 w-2.5" strokeWidth={2.6} />
+          ) : visual.label === "Realizada" ? (
+            <CheckCircle2 className="h-2.5 w-2.5" strokeWidth={2.6} />
+          ) : (
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: visual.accent }} />
+          )}
           {visual.label}
         </span>
       </div>
@@ -1117,7 +1124,7 @@ const Legend = () => (
       </span>
       <span className="text-amber-900">Dia todo</span>
     </span>
-    <span className="ml-1 text-neutral-400">As cores dos cartões indicam a situação.</span>
+    <span className="ml-1 text-neutral-600">A situação também é identificada pelo texto e pelo símbolo do cartão.</span>
   </div>
 );
 

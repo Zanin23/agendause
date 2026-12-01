@@ -139,9 +139,9 @@ const Dashboard = () => {
         </div>
 
         {pendingApproval.length > 0 && (
-          <section className="rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4 sm:p-5">
+          <section className="rounded-2xl border border-slate-500/40 bg-slate-500/5 p-4 sm:p-5">
             <div className="flex items-center gap-2">
-              <BadgeCheck className="h-5 w-5 text-amber-500" />
+              <BadgeCheck className="h-5 w-5 text-slate-600 dark:text-slate-300" />
               <h2 className="font-semibold">Datas solicitadas pelo cliente</h2>
               <Badge variant="outline" className="ml-1">{pendingApproval.length}</Badge>
             </div>
@@ -303,14 +303,16 @@ const TrainingCard = ({ training, accepted, responsibleUsers }: { training: Trai
           isCancelled
             ? "border-destructive/60 bg-destructive/5 hover:border-destructive transition-colors"
             : isPending
-              ? "relative overflow-hidden border-2 border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/30 shadow-[0_0_0_4px_hsl(38_92%_50%/0.08)] hover:border-amber-400 transition-colors"
-              : "hover:border-primary/50 transition-colors"
+              ? "relative overflow-hidden border-2 border-slate-600 bg-slate-100 ring-2 ring-slate-600/15 hover:border-slate-700 transition-colors dark:border-slate-300 dark:bg-slate-900/40 dark:ring-slate-300/15"
+              : accepted
+                ? "border-2 border-emerald-700 bg-emerald-50/70 ring-2 ring-emerald-700/15 hover:border-emerald-800 transition-colors dark:border-emerald-400 dark:bg-emerald-950/30 dark:ring-emerald-400/15"
+                : "hover:border-primary/50 transition-colors"
         }
       >
         {isPending && (
           <>
-            <span className="absolute left-0 top-0 bottom-0 w-1.5 bg-amber-500" aria-hidden />
-            <span className="absolute right-3 top-3 h-3 w-3 rounded-full bg-amber-500 animate-pulse ring-4 ring-amber-500/25" aria-hidden />
+            <span className="absolute left-0 top-0 bottom-0 w-1.5 bg-slate-600 dark:bg-slate-300" aria-hidden />
+            <span className="absolute right-3 top-3 h-3 w-3 rounded-full bg-slate-600 ring-4 ring-slate-600/15 dark:bg-slate-300 dark:ring-slate-300/20" aria-hidden />
           </>
         )}
         <CardContent className="p-4 sm:p-5 flex items-start justify-between gap-3 sm:gap-4">
@@ -331,13 +333,13 @@ const TrainingCard = ({ training, accepted, responsibleUsers }: { training: Trai
                 </Badge>
               )}
               {isPending && (
-                <Badge className="gap-1 border-transparent bg-amber-500 text-amber-950 hover:bg-amber-500">
+                <Badge className="gap-1 border border-slate-700 bg-slate-700 text-white hover:bg-slate-700 dark:border-slate-200 dark:bg-slate-300 dark:text-slate-950 dark:hover:bg-slate-300">
                   <BadgeCheck className="h-3 w-3" /> Cliente pediu esta data
                 </Badge>
               )}
               {!isCancelled && accepted && (
-                <Badge variant="success" className="gap-1">
-                  <CheckCircle2 className="h-3 w-3" /> Aceito
+                <Badge className="gap-1 border border-emerald-800 bg-emerald-700 text-white hover:bg-emerald-700 dark:border-emerald-300 dark:bg-emerald-400 dark:text-emerald-950 dark:hover:bg-emerald-400">
+                  <CheckCircle2 className="h-3 w-3" /> Confirmado
                 </Badge>
               )}
             </div>
@@ -442,8 +444,10 @@ const UpcomingRow = ({ training, accepted, responsibleUsers }: { training: Train
           (isCancelled
             ? "border-destructive/50 bg-destructive/5 hover:border-destructive"
             : isPending
-              ? "border-2 border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/25 hover:border-amber-400"
-              : "border-border hover:border-primary/50")
+              ? "border-2 border-slate-600 bg-slate-100 ring-2 ring-slate-600/15 hover:border-slate-700 dark:border-slate-300 dark:bg-slate-900/40 dark:ring-slate-300/15"
+              : accepted
+                ? "border-2 border-emerald-700 bg-emerald-50/70 ring-2 ring-emerald-700/15 hover:border-emerald-800 dark:border-emerald-400 dark:bg-emerald-950/30 dark:ring-emerald-400/15"
+                : "border-border hover:border-primary/50")
         }
       >
         <div
@@ -452,15 +456,15 @@ const UpcomingRow = ({ training, accepted, responsibleUsers }: { training: Train
             (isCancelled
               ? "w-1 bg-destructive/60"
               : isPending
-                ? "w-1.5 bg-amber-500"
+                ? "w-1.5 bg-slate-600 dark:bg-slate-300"
                 : accepted
-                  ? "w-1 bg-emerald-500/70"
+                  ? "w-1.5 bg-emerald-700 dark:bg-emerald-400"
                   : "w-1 bg-primary/50")
           }
           aria-hidden
         />
         {isPending && (
-          <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse ring-4 ring-amber-500/25" aria-hidden />
+          <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-slate-600 ring-4 ring-slate-600/15 dark:bg-slate-300 dark:ring-slate-300/20" aria-hidden />
         )}
         <div className="flex items-center justify-between gap-3 pl-2">
           <div className="min-w-0 flex-1">
@@ -478,12 +482,12 @@ const UpcomingRow = ({ training, accepted, responsibleUsers }: { training: Train
                   <XCircle className="h-3 w-3" /> Cancelada
                 </Badge>
               ) : accepted ? (
-                <Badge variant="success" className="gap-1 h-5 text-[10px]">
-                  <CheckCircle2 className="h-3 w-3" /> Aceito
+                <Badge className="h-5 gap-1 border border-emerald-800 bg-emerald-700 text-[10px] text-white hover:bg-emerald-700 dark:border-emerald-300 dark:bg-emerald-400 dark:text-emerald-950 dark:hover:bg-emerald-400">
+                  <CheckCircle2 className="h-3 w-3" /> Confirmado
                 </Badge>
               ) : null}
               {isPending && (
-                <Badge className="gap-1 h-5 border-transparent bg-amber-500 text-[10px] text-amber-950 hover:bg-amber-500">
+                <Badge className="h-5 gap-1 border border-slate-700 bg-slate-700 text-[10px] text-white hover:bg-slate-700 dark:border-slate-200 dark:bg-slate-300 dark:text-slate-950 dark:hover:bg-slate-300">
                   <BadgeCheck className="h-3 w-3" /> Cliente pediu esta data
                 </Badge>
               )}
