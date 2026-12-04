@@ -34,6 +34,7 @@ const SurveyReport = lazy(() => import("./pages/SurveyReport"));
 const HandoffTerm = lazy(() => import("./pages/HandoffTerm"));
 const ScheduleVisual = lazy(() => import("./pages/ScheduleVisual"));
 const HandoffPublic = lazy(() => import("./pages/HandoffPublic"));
+const StandaloneTermPublic = lazy(() => import("./pages/StandaloneTermPublic"));
 const BillingRequests = lazy(() => import("./pages/BillingRequests"));
 const Notes = lazy(() => import("./pages/Notes"));
 const SelectWorkspace = lazy(() => import("./pages/SelectWorkspace"));
@@ -97,6 +98,7 @@ const App = () => (
                 <Route path="/q/:token" element={<SurveyPublic />} />
                 <Route path="/levantamentos/:id/relatorio" element={<ProtectedRoute><SurveyReport /></ProtectedRoute>} />
                 <Route path="/t/:token" element={<HandoffPublic />} />
+                <Route path="/termo-avulso/:token" element={<StandaloneTermPublic />} />
                 <Route path="/selecionar-base" element={<ProtectedRoute requireWorkspace={false}><SelectWorkspace /></ProtectedRoute>} />
                 <Route path="/configuracoes" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                 <Route path="/admin" element={<ProtectedRoute><Admin /></ProtectedRoute>} />
