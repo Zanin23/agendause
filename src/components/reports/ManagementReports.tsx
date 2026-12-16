@@ -19,12 +19,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import Clients from "@/pages/Clients";
 
 /* ---------- types ---------- */
-type Schedule = { id: string; client_name: string; start_date: string; status: string; use_team: string[] | null; modality: string };
+type Schedule = { id: string; client_name: string; start_date: string; status: string; use_team: string[] | null; modality: string; delay_reason: string | null };
 type Phase = { id: string; schedule_id: string; title: string };
 type Item = { id: string; phase_id: string; title: string; status: string; assignee: string | null; planned_date: string | null; done_date: string | null; training_id: string | null; notes: string | null };
 type Training = { id: string; title: string; client: string | null; scheduled_at: string; status: string; visit_type: string; requires_acceptance: boolean; duration_minutes: number; created_by: string };
 type Billing = { id: string; number: string; client: string; title: string; status: string; created_at: string; week_start: string; delivered_at: string | null };
 type Accept = { training_id: string; accepted_at: string };
+type Module = {
+  id: string; schedule_id: string; position: number; title: string; description: string | null;
+  planned_start_date: string | null; planned_end_date: string | null; actual_end_date: string | null;
+  delay_reason: string | null;
+};
+type ModulePhase = { module_id: string; phase_id: string; position: number };
 
 type Activity = Item & {
   client: string; scheduleId: string; module: string; state: "done" | "late" | "progress" | "pending" | "cancelled";
@@ -37,11 +43,12 @@ type Filters = {
 };
 const EMPTY: Filters = { client: "", project: "", responsible: "", module: "", projectStatus: "", activityStatus: "", from: "", to: "", visitType: "", trainingStatus: "", devStatus: "" };
 
-type Tab = "geral" | "implantacoes" | "cronograma" | "atividades" | "treinamentos" | "desenvolvimento" | "pendencias" | "responsaveis" | "executivo";
+type Tab = "geral" | "implantacoes" | "cronograma" | "atividades" | "treinamentos" | "desenvolvimento" | "pendencias" | "responsaveis" | "executivo" | "modulos";
 const TABS: { id: Tab; label: string }[] = [
   { id: "geral", label: "Visão Geral" }, { id: "implantacoes", label: "Implantações" }, { id: "cronograma", label: "Cronograma" },
   { id: "atividades", label: "Atividades" }, { id: "treinamentos", label: "Treinamentos" }, { id: "desenvolvimento", label: "Desenvolvimento" },
   { id: "pendencias", label: "Pendências" }, { id: "responsaveis", label: "Responsáveis" }, { id: "executivo", label: "Executivo" },
+  { id: "modulos", label: "Módulos" },
 ];
 
 type Saved = { id: string; name: string; tab: Tab; filters: Filters; createdAt: string };
@@ -99,6 +106,8 @@ export default function ManagementReports() {
   const [trainings, setTrainings] = useState<Training[]>([]);
   const [billing, setBilling] = useState<Billing[]>([]);
   const [accepts, setAccepts] = useState<Accept[]>([]);
+  const [modules, setModules] = useState<Module[]>([]);
+  const [modulePhases, setModulePhases] = useState<ModulePhase[]>([]);
   const [draft, setDraft] = useState<Filters>(EMPTY);
   const [f, setF] = useState<Filters>(EMPTY);
   const [tab, setTab] = useState<Tab>("geral");
@@ -112,12 +121,14 @@ export default function ManagementReports() {
   const load = useCallback(async () => {
     setLoading(true);
     const [s, p, i, t, b, a] = await Promise.all([
-      supabase.from("implementation_schedules").select("id,client_name,start_date,status,use_team,modality"),
+      supabase.from("implementation_schedules").select("id,client_name,start_date,status,use_team,modality,delay_reason"),
       supabase.from("schedule_phases").select("id,schedule_id,title"),
       supabase.from("schedule_items").select("id,phase_id,title,status,assignee,planned_date,done_date,training_id,notes").limit(10000),
       supabase.from("trainings").select("id,title,client,scheduled_at,status,visit_type,requires_acceptance,duration_minutes,created_by").limit(5000),
       supabase.from("billing_requests").select("id,number,client,title,status,created_at,week_start,delivered_at").limit(5000),
       supabase.from("training_acceptances").select("training_id,accepted_at").limit(10000),
+      supabase.from("schedule_modules").select("id,schedule_id,position,title,description,planned_start_date,planned_end_date,actual_end_date,delay_reason").limit(10000),
+      supabase.from("schedule_module_phases").select("module_id,phase_id,position").limit(20000),
     ]);
     if (s.error || i.error || t.error) toast.error("Não foi possível carregar alguns dados.");
     setSchedules((s.data as Schedule[]) || []);
@@ -126,6 +137,8 @@ export default function ManagementReports() {
     setTrainings((t.data as Training[]) || []);
     setBilling((b.data as Billing[]) || []);
     setAccepts((a.data as Accept[]) || []);
+    setModules((m.data as Module[]) || []);
+    setModulePhases((mp.data as ModulePhase[]) || []);
     setUpdatedAt(new Date());
     setLoading(false);
   }, []);
@@ -212,6 +225,32 @@ export default function ManagementReports() {
   const lateActs = valid.filter((a) => a.state === "late").sort((a, b) => b.delay - a.delay);
   const pendencias = valid.filter((a) => a.state !== "done");
   const projStats = fSchedules.map((s) => ({ s, ...projHealth(s.id) }));
+
+  /* ---- module progress (per cronograma, respeitando filtros) ---- */
+  const itemsByPhase = useMemo(() => {
+    const m = new Map<string, Item[]>();
+    items.forEach((it) => { const a = m.get(it.phase_id) || []; a.push(it); m.set(it.phase_id, a); });
+    return m;
+  }, [items]);
+  const moduleRows = useMemo(() => {
+    const phaseSched = new Map(phases.map((p) => [p.id, p.schedule_id]));
+    const threads = new Map<string, { moduleId: string; phaseId: string }[]>();
+    modulePhases.forEach((mp) => {
+      const arr = threads.get(mp.module_id) || []; arr.push({ moduleId: mp.module_id, phaseId: mp.phase_id }); threads.set(mp.module_id, arr);
+    });
+    return modules
+      .filter((m) => fSchedIds.has(m.schedule_id))
+      .map((m) => {
+        const links = threads.get(m.id) || [];
+        const acts = links.flatMap((l) => itemsByPhase.get(l.phaseId) || []).filter((it) => phaseSched.get(it.phase_id) === m.schedule_id);
+        const valid = acts.filter((it) => it.status !== "not_applicable");
+        const done = valid.filter((it) => it.status === "done").length;
+        const atrasado = !!m.planned_end_date && !m.actual_end_date && new Date(m.planned_end_date + "T23:59:59") < today;
+        return { m, sc: schedMap.get(m.schedule_id)!, threads: links, total: valid.length, done, pct: pct(done, valid.length), atrasado, delay: m.delay_reason, schedDelay: schedMap.get(m.schedule_id)?.delay_reason || null };
+      })
+      .sort((a, b) => (a.sc.client_name + a.m.title).localeCompare(b.sc.client_name + b.m.title));
+  }, [modules, modulePhases, itemsByPhase, fSchedIds, phases, schedMap, today]);
+  const fModules = moduleRows.filter((r) => !f.project || r.m.schedule_id === f.project);
   const trDone = fTrainings.filter((t) => t.status === "concluido");
   const trNoSign = trDone.filter((t) => t.requires_acceptance && !acceptSet.has(t.id));
   const devOpen = fBilling.filter((b) => b.status === "pending");
@@ -250,6 +289,8 @@ export default function ManagementReports() {
     if (tab === "geral" || tab === "implantacoes" || tab === "executivo" || tab === "responsaveis") return downloadCSV(`implantacoes`, ["Cliente", "Início", "Equipe", "Atividades", "Concluídas", "Atrasadas", "% conclusão", "Situação"],
       projStats.map((p) => [p.s.client_name, fmt(p.s.start_date), (p.s.use_team || []).join(", "), p.total, p.done, p.late, p.progress + "%", PH_LABEL[p.h]]));
     const src = tab === "atividades" ? lateActs : tab === "pendencias" ? pendencias : fActs;
+    if (tab === "modulos") return downloadCSV(`modulos`, ["Cliente", "Módulo", "Início previsto", "Finalização prevista", "Finalização real", "% conclusão", "Concluídas", "Total", "Situação", "Motivo de atraso (módulo)", "Motivo de atraso (geral)"],
+      fModules.map((r) => [r.sc.client_name, r.m.title, fmt(r.m.planned_start_date), fmt(r.m.planned_end_date), fmt(r.m.actual_end_date), r.pct + "%", r.done, r.total, r.atrasado ? "Atrasado" : "No prazo", r.delay || "", r.schedDelay || ""]));
     downloadCSV(tag, ["Cliente", "Módulo/Etapa", "Atividade", "Responsável", "Data prevista", "Data realizada", "Status", "Dias de atraso"],
       src.map((a) => [a.client, a.module, a.title, a.assignee || "", fmt(a.planned_date), fmt(a.done_date), STATE_LABEL[a.state], a.delay]));
   };
@@ -566,6 +607,42 @@ export default function ManagementReports() {
           )}
 
           {tab === "executivo" && <Executive stats={projStats} acts={valid} trainings={fTrainings} trNoSign={trNoSign} devOpen={devOpen} devLate={devLate} />}
+          {tab === "modulos" && (
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Progresso por módulo</h2>
+                <span className="text-xs text-muted-foreground">{fModules.length} módulo(s) em {fSchedules.length} implantação(ões)</span>
+              </div>
+              {fModules.length === 0 && <p className="text-sm text-muted-foreground">Nenhum módulo para os filtros atuais.</p>}
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {fModules.map((r) => (
+                  <Card key={r.m.id}>
+                    <CardContent className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold leading-tight">{r.m.title}</div>
+                          <div className="text-xs text-muted-foreground">{r.sc.client_name}</div>
+                        </div>
+                        <Donut data={[{ label: "Concluído", value: r.done, cls: r.pct === 100 ? "bg-emerald-500" : r.atrasado ? "bg-destructive" : "bg-sky-500" }, { label: "Pendente", value: Math.max(r.total - r.done, 0), cls: "bg-muted" }]} size={72} />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-xs mb-1"><span className="text-muted-foreground">Avanço</span><span className="font-medium">{r.pct}% · {r.done}/{r.total}</span></div>
+                        <div className="h-2 rounded-full bg-muted overflow-hidden"><div className={`h-full ${r.pct === 100 ? "bg-emerald-500" : r.atrasado ? "bg-destructive" : "bg-sky-500"}`} style={{ width: `${Math.max(r.pct, 2)}%` }} /></div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                        <div>Início previsto: <span className="text-foreground">{fmt(r.m.planned_start_date)}</span></div>
+                        <div>Finalização prev.: <span className="text-foreground">{fmt(r.m.planned_end_date)}</span></div>
+                        <div>Finalização real: <span className="text-foreground">{fmt(r.m.actual_end_date)}</span></div>
+                        <div className={r.atrasado ? "text-destructive font-medium" : ""}>{r.atrasado ? "Atrasado" : "No prazo"}</div>
+                      </div>
+                      {r.atrasado && r.delay && <p className="text-xs text-destructive">⚠ Módulo atrasado: {r.delay}</p>}
+                      {r.schedDelay && <p className="text-xs text-amber-700 dark:text-amber-300">Atraso geral ({r.sc.client_name}): {r.schedDelay}</p>}
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

@@ -355,6 +355,8 @@ export type Database = {
           client_name: string
           created_at: string
           id: string
+          is_default: boolean
+          delay_reason: string | null
           modality: Database["public"]["Enums"]["schedule_modality"]
           observations: string | null
           owner_id: string
@@ -382,6 +384,8 @@ export type Database = {
           modality?: Database["public"]["Enums"]["schedule_modality"]
           observations?: string | null
           owner_id: string
+          is_default?: boolean
+          delay_reason?: string | null
           pause_reason?: string | null
           paused_at?: string | null
           public_token?: string | null
@@ -406,6 +410,8 @@ export type Database = {
           modality?: Database["public"]["Enums"]["schedule_modality"]
           observations?: string | null
           owner_id?: string
+          is_default?: boolean
+          delay_reason?: string | null
           pause_reason?: string | null
           paused_at?: string | null
           public_token?: string | null
@@ -809,6 +815,89 @@ export type Database = {
             columns: ["workspace_id"]
             isOneToOne: false
             referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      schedule_modules: {
+        Row: {
+          created_at: string
+          delay_reason: string | null
+          description: string | null
+          id: string
+          actual_end_date: string | null
+          planned_end_date: string | null
+          planned_start_date: string | null
+          position: number
+          schedule_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          delay_reason?: string | null
+          description?: string | null
+          id?: string
+          actual_end_date?: string | null
+          planned_end_date?: string | null
+          planned_start_date?: string | null
+          position?: number
+          schedule_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          delay_reason?: string | null
+          description?: string | null
+          id?: string
+          actual_end_date?: string | null
+          planned_end_date?: string | null
+          planned_start_date?: string | null
+          position?: number
+          schedule_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_modules_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "implementation_schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      schedule_module_phases: {
+        Row: {
+          module_id: string
+          phase_id: string
+          position: number
+        }
+        Insert: {
+          module_id: string
+          phase_id: string
+          position?: number
+        }
+        Update: {
+          module_id?: string
+          phase_id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_module_phases_module_id_fkey"
+            columns: ["module_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_modules"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_module_phases_phase_id_fkey"
+            columns: ["phase_id"]
+            isOneToOne: false
+            referencedRelation: "schedule_phases"
             referencedColumns: ["id"]
           },
         ]

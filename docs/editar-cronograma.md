@@ -70,6 +70,14 @@ Aplicar grava só as etapas que realmente mudam de data.
 
 ### O que mais mexe em datas
 
+- **Postergar a data de uma etapa** (campo “Prevista” de uma atividade): ao
+  mudar a data prevista, todas as etapas **posteriores** (em ordem de data) são
+  remarcadas automaticamente para manter o espaçamento original entre elas — e
+  nenhuma cai em sábado ou domingo (vai para a segunda-feira). Ex.: um
+  treinamento dia 17 vira 18 e outro era dia 18 → esse outro passa para 21
+  (19 é sábado, 20 é domingo). O remapeamento só empurra datas para a frente: se
+  você antecipa a etapa, as posteriores não são puxadas para trás. Aparece um
+  aviso com quantas datas seguintes foram remarcadas.
 - **Retomar cronograma** (aviso de pausa): remaneja as etapas pendentes do
   cronograma inteiro, mantendo o intervalo.
 - **Editar etapa por etapa**: cada atividade tem “Prevista” e “Conclusão” nos

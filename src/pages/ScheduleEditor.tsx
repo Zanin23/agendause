@@ -14,7 +14,7 @@ import { SurveyTab } from "@/components/SurveyTab";
 import { SchedulePauseControl } from "@/components/SchedulePauseControl";
 import { ScheduleStatusControl } from "@/components/ScheduleStatusControl";
 import { PhaseDateShiftDialog } from "@/components/PhaseDateShiftDialog";
-import { ClipboardList, ListChecks, ClipboardCheck } from "lucide-react";
+import { ClipboardList, ListChecks, ClipboardCheck, Layers } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { supabase } from "@/integrations/supabase/client";
 import { asDatabaseRow, looseSupabase } from "@/lib/looseSupabase";
@@ -32,6 +32,7 @@ import {
   ehCronogramaLivre,
   lerLinhasDeItens,
   tituloDoCronograma,
+  remapearDatasPosteriores,
 } from "@/lib/schedule";
 import { 
   DropdownMenu, 
@@ -62,9 +63,19 @@ type Schedule = {
   workspace_id?: string | null;
   paused_at?: string | null; pause_reason?: string | null;
   observations: string | null; public_token: string | null; accepted_at: string | null; accepted_by: string | null;
+  is_default?: boolean | null; delay_reason: string | null;
 };
 type TrainingLite = {
   id: string; title: string; scheduled_at: string; status: string; client: string | null;
+};
+
+/** Módulo: agrupamento de fases acima das etapas (ex.: Faturamento, Financeiro). */
+type Module = {
+  id: string; schedule_id: string; position: number; title: string; description: string | null;
+  planned_start_date: string | null; planned_end_date: string | null; actual_end_date: string | null;
+  delay_reason: string | null;
+  /** Ids das fases deste módulo (pode haver fase em mais de um módulo). */
+  phase_ids: string[];
 };
 
 export default function ScheduleEditor() {
@@ -78,10 +89,12 @@ export default function ScheduleEditor() {
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const [showSettings, setShowSettings] = useState(false);
   const [trainings, setTrainings] = useState<TrainingLite[]>([]);
-  const [tab, setTab] = useState<"cronograma" | "levantamento" | "comercial">("cronograma");
+  const [tab, setTab] = useState<"cronograma" | "levantamento" | "comercial" | "modulos">("cronograma");
   const [commercialAssessmentId, setCommercialAssessmentId] = useState<string | null>(null);
   const [colarAberto, setColarAberto] = useState(false);
   const [remarcarFaseId, setRemarcarFaseId] = useState<string | null>(null);
+  /** Módulos (denominação acima das fases) deste cronograma. */
+  const [modules, setModules] = useState<Module[]>([]);
   /** Etapas marcadas para remoção em lote, por fase. */
   const [selecionados, setSelecionados] = useState<Record<string, string[]>>({});
 
@@ -108,6 +121,22 @@ export default function ScheduleEditor() {
     });
 
     setPhases((ps || []).map((p: any) => ({ ...p, items: byPhase[p.id] || [] })));
+
+    // Módulos (denominação acima das fases) e seus vínculos com as fases.
+    const { data: mods } = await supabase
+      .from("schedule_modules")
+      .select("*")
+      .eq("schedule_id", id)
+      .order("position", { ascending: true });
+    const moduleIds = (mods || []).map((m: any) => m.id);
+    const { data: links } = moduleIds.length
+      ? await supabase.from("schedule_module_phases").select("module_id, phase_id").in("module_id", moduleIds)
+      : { data: [] as any[] };
+    const byModule: Record<string, string[]> = {};
+    moduleIds.forEach((mid: string) => (byModule[mid] = []));
+    (links || []).forEach((l: any) => { (byModule[l.module_id] ||= []).push(l.phase_id); });
+    setModules((mods || []).map((m: any) => ({ ...m, phase_ids: byModule[m.id] || [] })));
+
     setLoading(false);
     if (ps && ps.length && !activePhaseId) setActivePhaseId(ps[0].id);
   };
@@ -354,6 +383,13 @@ export default function ScheduleEditor() {
     setPhases((prev) => prev.map((p) => p.id === phase.id ? { ...p, items: [...p.items, data as Item] } : p));
   };
   const updateItem = async (phaseId: string, itemId: string, patch: Partial<Item>) => {
+    // Captura a data antiga antes de otimistamente atualizar a tela, para saber
+    // se a mudança foi na data prevista (e disparar o remapeamento das posteriores).
+    const faseDoItem = phases.find((p) => p.id === phaseId);
+    const itemAntigo = faseDoItem?.items.find((i) => i.id === itemId);
+    const plannedMudou =
+      patch.planned_date !== undefined && patch.planned_date !== (itemAntigo?.planned_date ?? null);
+
     setPhases((prev) => prev.map((p) => p.id === phaseId
       ? { ...p, items: p.items.map((i) => i.id === itemId ? { ...i, ...patch } : i) }
       : p));
@@ -367,7 +403,116 @@ export default function ScheduleEditor() {
     if (!data || data.length === 0) {
       toast.error("Não foi possível salvar esta alteração no servidor.");
       await load();
+      return;
     }
+
+    // Ao postergar a data de uma etapa, remapeia as datas posteriores para não
+    // colidir nem cair em fim de semana (mantendo o espaçamento original).
+    const novaData = patch.planned_date;
+    if (plannedMudou && novaData) {
+      const lista = phases.flatMap((p, pi) => p.items.map((it) => ({
+        id: it.id,
+        // a etapa que acabou de mudar já leva a nova data; as demais, a antiga
+        planned_date: it.id === itemId ? novaData : it.planned_date,
+        phase_position: pi,
+        item_position: it.position,
+      })));
+      const alteracoes = remapearDatasPosteriores(lista, itemId, novaData);
+      if (alteracoes.length) {
+        const resultados = await Promise.all(
+          alteracoes.map((a) =>
+            supabase.from("schedule_items").update({ planned_date: a.para }).eq("id", a.id).select("id"),
+          ),
+        );
+        const erro = resultados.find((r) => r.error)?.error;
+        if (erro) {
+          toast.error(`Não foi possível remarcar as datas seguintes: ${erro.message}`);
+        } else {
+          const gravadas = resultados.filter((r) => (r.data?.length ?? 0) > 0).length;
+          if (gravadas < alteracoes.length) {
+            toast.warning(`${gravadas} de ${alteracoes.length} data(s) seguinte(s) remarcada(s) — o restante não foi salvo.`);
+          } else {
+            toast.success(`${gravadas} data(s) seguinte(s) remarcada(s) para evitar sobreposição e fim de semana.`);
+          }
+        }
+        // Pega o estado real do banco (incluindo as etapas remapeadas) de uma vez.
+        await load();
+      }
+    }
+  };
+
+  /* --- Módulos (denominação acima das fases) --- */
+  const reloadModules = async () => {
+    if (!id) return;
+    const { data: mods } = await supabase.from("schedule_modules").select("*").eq("schedule_id", id).order("position", { ascending: true });
+    const moduleIds = (mods || []).map((m: any) => m.id);
+    const { data: links } = moduleIds.length
+      ? await supabase.from("schedule_module_phases").select("module_id, phase_id").in("module_id", moduleIds)
+      : { data: [] as any[] };
+    const byModule: Record<string, string[]> = {};
+    moduleIds.forEach((mid: string) => (byModule[mid] = []));
+    (links || []).forEach((l: any) => { (byModule[l.module_id] ||= []).push(l.phase_id); });
+    setModules((mods || []).map((m: any) => ({ ...m, phase_ids: byModule[m.id] || [] })));
+  };
+
+  const addModule = async () => {
+    if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
+    if (!schedule) return;
+    const { data, error } = await supabase
+      .from("schedule_modules")
+      .insert(({ schedule_id: schedule.id, position: modules.length, title: "Novo módulo" }) as never)
+      .select("*")
+      .single();
+    if (error) return toast.error(error.message);
+    setModules((prev) => [...prev, { ...(data as unknown as Module), phase_ids: [] }]);
+  };
+
+  const updateModule = async (moduleId: string, patch: Partial<Module>) => {
+    setModules((prev) => prev.map((m) => m.id === moduleId ? { ...m, ...patch } : m));
+    if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
+    const { data, error } = await supabase.from("schedule_modules").update(patch as any).eq("id", moduleId).select("id");
+    if (error) { toast.error(error.message); await reloadModules(); return; }
+    if (!data || data.length === 0) { toast.error("A alteração não foi salva pelo servidor."); await reloadModules(); }
+  };
+
+  const removeModule = async (moduleId: string) => {
+    if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
+    if (!confirm("Remover este módulo? As fases continuam no cronograma (só o agrupamento sai).")) return;
+    const { data, error } = await supabase.from("schedule_modules").delete().eq("id", moduleId).select("id");
+    if (error) { toast.error(error.message); await reloadModules(); return; }
+    if (!data || data.length === 0) {
+      toast.error("O módulo não foi removido: o servidor não autorizou a exclusão.");
+      await reloadModules();
+      return;
+    }
+    setModules((prev) => prev.filter((m) => m.id !== moduleId));
+  };
+
+  const togglePhaseInModule = async (moduleId: string, phaseId: string) => {
+    if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
+    const mod = modules.find((m) => m.id === moduleId);
+    if (!mod) return;
+    if (mod.phase_ids.includes(phaseId)) {
+      const { error } = await supabase.from("schedule_module_phases").delete().eq("module_id", moduleId).eq("phase_id", phaseId);
+      if (error) return toast.error(error.message);
+      setModules((prev) => prev.map((m) => m.id === moduleId ? { ...m, phase_ids: m.phase_ids.filter((p) => p !== phaseId) } : m));
+    } else {
+      const { error } = await supabase
+        .from("schedule_module_phases")
+        .insert(({ module_id: moduleId, phase_id: phaseId, position: mod.phase_ids.length }) as never);
+      if (error) return toast.error(error.message);
+      setModules((prev) => prev.map((m) => m.id === moduleId ? { ...m, phase_ids: [...m.phase_ids, phaseId] } : m));
+    }
+  };
+
+  /** Progresso (concluído/total) das etapas das fases de um módulo. */
+  const moduleProgress = (mod: Module) => {
+    const itens = phases
+      .filter((p) => mod.phase_ids.includes(p.id))
+      .flatMap((p) => p.items)
+      .filter((i) => i.status !== "not_applicable");
+    const done = itens.filter((i) => i.status === "done").length;
+    return { done, total: itens.length, pct: itens.length ? Math.round((done / itens.length) * 100) : 0 };
   };
 
   /** Apaga etapas de uma vez e confirma no servidor que elas saíram mesmo. */
@@ -706,6 +851,16 @@ export default function ScheduleEditor() {
           >
             <ListChecks className="h-4 w-4" /> Cronograma
           </button>
+          {!livre && (
+            <button
+              onClick={() => setTab("modulos")}
+              className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px flex items-center gap-1.5 transition-colors ${
+                tab === "modulos" ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Layers className="h-4 w-4" /> Módulos
+            </button>
+          )}
           {!livre && (
             <button
               onClick={() => setTab("levantamento")}
@@ -1136,6 +1291,20 @@ export default function ScheduleEditor() {
           </section>
         </div>
         </>)}
+        {tab === "modulos" && !livre && (
+          <ModulesPanel
+            modules={modules}
+            phases={phases}
+            canEdit={canEdit}
+            scheduleDelayReason={schedule?.delay_reason || null}
+            onUpdateSchedule={updateSchedule}
+            onAdd={addModule}
+            onUpdate={updateModule}
+            onRemove={removeModule}
+            onTogglePhase={togglePhaseInModule}
+            progressOf={moduleProgress}
+          />
+        )}
       </main>
 
       <ColarListaDialog
@@ -1259,5 +1428,196 @@ function ColarListaDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+/* ---------------------------------------------------------------------------
+   Painel de Módulos: agrupam fases para acompanhar avanço e finalização de
+   cada pedaço da implantação. Cada módulo tem datas previstas/realizadas e um
+   motivo de atraso que vai para o relatório quando ele está atrasado.
+--------------------------------------------------------------------------- */
+function ModulesPanel({
+  modules,
+  phases,
+  canEdit,
+  scheduleDelayReason,
+  onUpdateSchedule,
+  onAdd,
+  onUpdate,
+  onRemove,
+  onTogglePhase,
+  progressOf,
+}: {
+  modules: Module[];
+  phases: Phase[];
+  canEdit: boolean;
+  scheduleDelayReason: string | null;
+  onUpdateSchedule: (patch: Partial<Schedule>) => void;
+  onAdd: () => void;
+  onUpdate: (id: string, patch: Partial<Module>) => void;
+  onRemove: (id: string) => void;
+  onTogglePhase: (moduleId: string, phaseId: string) => void;
+  progressOf: (m: Module) => { done: number; total: number; pct: number };
+}) {
+  return (
+    <div className="space-y-4">
+      <Card className="border-amber-500/30 bg-amber-500/5">
+        <CardContent className="p-4 space-y-1.5">
+          <label className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Motivo de atraso geral do cronograma</label>
+          <Textarea
+            rows={2}
+            value={scheduleDelayReason || ""}
+            onChange={(e) => onUpdateSchedule({ delay_reason: e.target.value || null })}
+            disabled={!canEdit}
+            placeholder="Se a implantação estiver atrasada no geral, explique o motivo para aparecer no relatório."
+          />
+        </CardContent>
+      </Card>
+
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold">Módulos do cronograma</h2>
+          <p className="text-xs text-muted-foreground">
+            Agrupam fases para acompanhar o avanço e a finalização de cada etapa da implantação.
+          </p>
+        </div>
+        {canEdit && (
+          <Button onClick={onAdd} size="sm" variant="outline">
+            <Plus className="h-4 w-4 mr-1" /> Módulo
+          </Button>
+        )}
+      </div>
+
+      {modules.length === 0 && (
+        <p className="text-sm text-muted-foreground rounded-lg border border-dashed border-border p-6 text-center">
+          Nenhum módulo ainda. Clique em “Módulo” para criar (ex.: Estoque e comercial, Faturamento, Financeiro…).
+        </p>
+      )}
+
+      <div className="grid gap-4">
+        {modules.map((m) => {
+          const prog = progressOf(m);
+          const atrasado =
+            !!m.planned_end_date && !m.actual_end_date && new Date(m.planned_end_date + "T23:59:59") < new Date();
+          return (
+            <Card key={m.id}>
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <Input
+                    value={m.title}
+                    onChange={(e) => onUpdate(m.id, { title: e.target.value })}
+                    disabled={!canEdit}
+                    className="font-semibold"
+                  />
+                  {canEdit && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-destructive shrink-0"
+                      onClick={() => onRemove(m.id)}
+                      aria-label="Remover módulo"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+
+                <div className="grid sm:grid-cols-3 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase text-muted-foreground">Início previsto</label>
+                    <Input
+                      type="date"
+                      value={m.planned_start_date || ""}
+                      onChange={(e) => onUpdate(m.id, { planned_start_date: e.target.value || null })}
+                      disabled={!canEdit}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase text-muted-foreground">Finalização prevista</label>
+                    <Input
+                      type="date"
+                      value={m.planned_end_date || ""}
+                      onChange={(e) => onUpdate(m.id, { planned_end_date: e.target.value || null })}
+                      disabled={!canEdit}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase text-muted-foreground">Finalização real</label>
+                    <Input
+                      type="date"
+                      value={m.actual_end_date || ""}
+                      onChange={(e) => onUpdate(m.id, { actual_end_date: e.target.value || null })}
+                      disabled={!canEdit}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-muted-foreground">Avanço</span>
+                    <span className="font-medium">{prog.pct}% · {prog.done}/{prog.total}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-muted overflow-hidden">
+                    <div
+                      className={`h-full ${prog.pct === 100 ? "bg-emerald-500" : atrasado ? "bg-red-500" : "bg-primary"}`}
+                      style={{ width: `${Math.max(prog.pct, 2)}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] uppercase text-muted-foreground">Fases deste módulo</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {m.phase_ids.map((pid) => {
+                      const f = phases.find((p) => p.id === pid);
+                      if (!f) return null;
+                      return (
+                        <span key={pid} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary text-xs px-2 py-0.5">
+                          {f.title}
+                          {canEdit && (
+                            <button
+                              onClick={() => onTogglePhase(m.id, pid)}
+                              className="ml-0.5 hover:text-destructive"
+                              aria-label="Remover fase do módulo"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })}
+                    {canEdit && (
+                      <select
+                        value=""
+                        onChange={(e) => { if (e.target.value) onTogglePhase(m.id, e.target.value); }}
+                        className="h-7 rounded-full border border-dashed border-input bg-background px-2 text-xs"
+                      >
+                        <option value="">+ fase</option>
+                        {phases.map((p) => (
+                          <option key={p.id} value={p.id} disabled={m.phase_ids.includes(p.id)}>{p.title}</option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase text-muted-foreground">Motivo de atraso</label>
+                  <Textarea
+                    rows={2}
+                    value={m.delay_reason || ""}
+                    onChange={(e) => onUpdate(m.id, { delay_reason: e.target.value || null })}
+                    disabled={!canEdit}
+                    placeholder="Se este módulo estiver atrasado, explique o motivo para o relatório."
+                  />
+                </div>
+                {atrasado && m.delay_reason && (
+                  <p className="text-xs text-red-600 dark:text-red-400">⚠ Módulo em atraso: {m.delay_reason}</p>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+    </div>
   );
 }
