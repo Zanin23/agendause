@@ -5,7 +5,7 @@ import { ptBR } from "date-fns/locale";
 import {
   RefreshCw, Printer, Download, Filter, X, Save, FolderOpen, Copy, Trash2, Loader2,
   Building2, ListChecks, CalendarRange, GraduationCap, Code2, AlertCircle, Users, FileText,
-  ChevronRight, LayoutDashboard, Layers, type LucideIcon,
+  ChevronRight, LayoutDashboard, Layers, CheckCircle2, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -65,6 +65,8 @@ const SECTIONS: { key: Tab; label: string; icon: LucideIcon; desc: string }[] = 
   { key: "executivo", label: "Executivo", icon: FileText, desc: "Visão consolidada para diretoria" },
   { key: "modulos", label: "Módulos", icon: Layers, desc: "Progresso por módulo e etapa" },
 ];
+
+type PriorityItem = { id: string; kind: string; label: string; sub?: string; tone: "bad" | "warn"; onClick: () => void };
 
 type Saved = { id: string; name: string; tab: Tab; filters: Filters; createdAt: string };
 const SAVED_KEY = "treinacheck.savedReports";
@@ -260,7 +262,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
         const health = stats.reduce<ProjHealth>((w, p) => (order[p.h] > order[w] ? p.h : w), stats[0].h);
         return { name, stats, total, done, late, avg, health };
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => b.late - a.late || order[b.health] - order[a.health] || a.avg - b.avg || a.name.localeCompare(b.name));
   }, [projStats]);
 
   /* ---- module progress (per cronograma, respeitando filtros) ---- */
@@ -292,6 +294,18 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
   const trNoSign = trDone.filter((t) => t.requires_acceptance && !acceptSet.has(t.id));
   const devOpen = fBilling.filter((b) => b.status === "pending");
   const devLate = devOpen.filter((b) => devDue(b) < today);
+
+  // "Próximas ações": consolida o que exige atenção agora (padrão de to-do prioritário)
+  const priorityItems = useMemo(() => {
+    const items: PriorityItem[] = [];
+    lateActs.slice(0, 6).forEach((a) =>
+      items.push({ id: `a-${a.id}`, kind: "Atividade atrasada", label: `${a.title}${a.client ? ` · ${a.client}` : ""}`, sub: `${a.delay} dias`, tone: "bad", onClick: () => setTab("atividades") }));
+    trNoSign.slice(0, 4).forEach((t) =>
+      items.push({ id: `t-${t.id}`, kind: "Treinamento sem assinatura", label: `${t.title}${t.client ? ` · ${t.client}` : ""}`, tone: "warn", onClick: () => setTab("treinamentos") }));
+    devOpen.slice(0, 4).forEach((b) =>
+      items.push({ id: `d-${b.id}`, kind: "Desvio em aberto", label: `${b.number}${b.client ? ` · ${b.client}` : ""}`, tone: "warn", onClick: () => setTab("desenvolvimento") }));
+    return items.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === "bad" ? -1 : 1));
+  }, [lateActs, trNoSign, devOpen]);
 
   // contagem de alerta por seção (cor só para o que precisa de atenção)
   const sectionBadge = (k: Tab): number | null => {
@@ -483,18 +497,24 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
         <>
           {tab === "geral" && (
             <div className="space-y-6">
+              <PriorityPanel items={priorityItems} />
               <div className="grid lg:grid-cols-2 gap-4">
                 <Panel title="Implantações por situação">
-                  <Donut data={(Object.keys(PH_LABEL) as ProjHealth[]).map((h) => ({ label: PH_LABEL[h], value: projStats.filter((p) => p.h === h).length, cls: PH_BAR[h], onClick: () => quick({ projectStatus: h }, "implantacoes") }))} />
+                  <HBars data={(Object.keys(PH_LABEL) as ProjHealth[]).map((h) => ({ label: PH_LABEL[h], value: projStats.filter((p) => p.h === h).length, cls: PH_BAR[h], onClick: () => quick({ projectStatus: h }, "implantacoes") }))} />
                 </Panel>
                 <Panel title="Atividades por status">
-                  <Donut data={(["done", "progress", "pending", "late"] as const).map((s) => ({ label: STATE_LABEL[s], value: valid.filter((a) => a.state === s).length, cls: { done: "bg-sky-500", progress: "bg-amber-500", pending: "bg-slate-400", late: "bg-destructive" }[s], onClick: () => s === "late" ? setTab("atividades") : quick({ activityStatus: s }, "cronograma") }))} />
+                  <HBars data={(["done", "progress", "pending", "late"] as const).map((s) => ({ label: STATE_LABEL[s], value: valid.filter((a) => a.state === s).length, cls: { done: "bg-sky-500", progress: "bg-amber-500", pending: "bg-slate-400", late: "bg-destructive" }[s], onClick: () => s === "late" ? setTab("atividades") : quick({ activityStatus: s }, "cronograma") }))} />
                 </Panel>
               </div>
               <section className="space-y-3">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <h2 className="text-sm font-semibold">Relatórios por empresa</h2>
                   {f.client && <Button variant="ghost" size="sm" className="text-muted-foreground h-7 px-2" onClick={() => setF({ ...f, client: "" })}>Limpar filtro de empresa</Button>}
+                </div>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                  {(Object.keys(PH_LABEL) as ProjHealth[]).map((h) => (
+                    <span key={h} className="inline-flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-sm ${PH_CLS[h]}`} />{PH_LABEL[h]}</span>
+                  ))}
                 </div>
                 {byClient.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Nenhuma implantação no filtro atual.</p>
@@ -872,6 +892,33 @@ function KpiStrip(p: {
         );
       })}
     </div>
+  );
+}
+
+// Painel "Próximas ações": consolida o que exige atenção agora (to-do prioritário)
+function PriorityPanel({ items }: { items: PriorityItem[] }) {
+  return (
+    <Panel title="Próximas ações" className={items.length ? "border-red-200/70 dark:border-red-900/40" : ""}>
+      {items.length === 0 ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-emerald-500" /> Nenhuma ação pendente no momento. 🎉</p>
+      ) : (
+        <ul className="divide-y divide-border/60 -my-1">
+          {items.map((it) => (
+            <li key={it.id}>
+              <button type="button" onClick={it.onClick} className="w-full flex items-center gap-3 py-2 text-left rounded-md px-1 -mx-1 hover:bg-muted/50 transition-colors">
+                <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${it.tone === "bad" ? "bg-red-500" : "bg-amber-500"}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11px] uppercase tracking-wide text-muted-foreground">{it.kind}</span>
+                  <span className="block text-sm font-medium truncate">{it.label}</span>
+                </span>
+                {it.sub && <span className={`text-xs font-semibold shrink-0 tabular-nums ${it.tone === "bad" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"}`}>{it.sub}</span>}
+                <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
