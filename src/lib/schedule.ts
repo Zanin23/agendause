@@ -332,17 +332,19 @@ export function descreveDeslocamento(dias: number): string {
 }
 
 /* ===========================================================================
-   Postergar uma etapa remapeia as datas posteriores (sem fim de semana)
+   Remarcar a data de uma etapa: só empurra para a FRENTE o que vem depois
 
-   Quando a data prevista de uma etapa muda, todas as etapas que vêm DEPOIS
-   dela (em ordem de data) são remarcadas para manter o espaçamento original
-   entre etapas consecutivas. Nenhuma delas cai em sábado/domingo: se a data
-   calculada for fim de semana, ela passa para a segunda-feira.
+   A `lista` deve trazer o estado ORIGINAL das etapas (datas atuais); a nova
+   data da etapa alterada entra em `novaDataISO`. O deslocamento é o delta entre
+   a nova e a antiga data da etapa mexida.
 
-   Ex.: treinamento dia 17 vira 18 e outro era dia 18 → esse outro vai para 21
-   (19 é sábado, 20 é domingo). O remapeamento só empurra datas para a frente:
-   se a etapa mudou para uma data mais cedo, as posteriores não são puxadas
-   para trás.
+   Regras:
+   • Só etapas POSTERIORES no cronograma (ordem da fase, depois da etapa) são
+     tocadas — o que está "para trás" nunca se mexe.
+   • Só quando a mudança foi para uma data MAIS TARDE (delta > 0). Se a etapa
+     foi antecipada (delta <= 0), nada é remarcado.
+   • Cada etapa seguinte é deslocada pelo mesmo delta (mantém o espaçamento do
+     plano) e nunca cai em sábado/domingo (vai para a segunda-feira).
 --------------------------------------------------------------------------- */
 export type ItemParaCascata = {
   id: string;
@@ -352,9 +354,9 @@ export type ItemParaCascata = {
 };
 
 /**
- * Dada a lista de etapas do cronograma e a nova data da etapa alterada,
- * devolve as mudanças a aplicar nas etapas posteriores (id, de, para).
- * A própria etapa alterada não entra no resultado (já foi salva à parte).
+ * Dada a lista de etapas do cronograma (com datas ORIGINAIS) e a nova data da
+ * etapa alterada, devolve as mudanças a aplicar nas etapas posteriores
+ * (id, de, para). A própria etapa alterada não entra no resultado.
  */
 export function remapearDatasPosteriores(
   items: ItemParaCascata[],
@@ -373,27 +375,32 @@ export function remapearDatasPosteriores(
     }))
     .filter((i): i is { id: string; data: string; fase: number; ordem: number } => !!i.data);
 
-  if (!comData.some((i) => i.id === changedId)) return [];
+  // A etapa alterada precisa estar na lista com a sua data ORIGINAL para o delta
+  // ser calculado contra ela (e não contra a própria nova data).
+  const alvo = comData.find((i) => i.id === changedId);
+  if (!alvo) return [];
 
-  // Ordem cronológica estável: data, depois posição da fase, depois da etapa.
+  // Ordem do cronograma: fase, depois etapa. "Posteriores" = o que vem depois.
   const ordenados = [...comData].sort(
-    (a, b) => a.data.localeCompare(b.data) || a.fase - b.fase || a.ordem - b.ordem,
+    (a, b) => a.fase - b.fase || a.ordem - b.ordem,
   );
   const idx = ordenados.findIndex((i) => i.id === changedId);
 
-  // A etapa alterada fica com a data que o usuário escolheu (não a reajustamos).
+  // Deslocamento da etapa mexida (positivo = adiada para a frente).
+  const delta = Math.round(
+    (diaLocal(nova).getTime() - diaLocal(alvo.data).getTime()) / 86400000,
+  );
+
+  // Só empurra para a frente: mudança para data mais ceda não mexe no resto.
+  if (delta <= 0) return [];
+
   const resultado: Record<string, string> = { [changedId]: nova };
 
   for (let i = idx + 1; i < ordenados.length; i++) {
     const atual = ordenados[i];
-    const anterior = ordenados[i - 1];
-    const gap = Math.round(
-      (diaLocal(atual.data).getTime() - diaLocal(anterior.data).getTime()) / 86400000,
-    );
-    // Mantém o espaçamento original; no mínimo 1 dia para não colar na anterior.
-    const candidata = toBusinessDay(addDays(diaLocal(resultado[anterior.id]), Math.max(gap, 1)));
+    const candidata = toBusinessDay(addDays(diaLocal(atual.data), delta));
     const candidataISO = isoDe(candidata);
-    // Só empurra para a frente: mantém a data antiga se ela já estivesse à frente.
+    // Salvaguarda extra: nunca deixa a etapa antes da data que ela já tinha.
     resultado[atual.id] = candidataISO > atual.data ? candidataISO : atual.data;
   }
 

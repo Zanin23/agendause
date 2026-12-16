@@ -6,7 +6,8 @@ import { ptBR } from "date-fns/locale";
 import {
   ArrowUp, ArrowDown, Plus, Trash2, Copy, Printer, Link2, Download, Save,
   ChevronDown, ChevronRight, CheckCircle2, Circle, Clock, Ban, CalendarClock, Settings2,
-  CalendarDays, Flag, Unlink, Handshake, FileText, Network, ListPlus, ClipboardPaste, X
+  CalendarDays, Flag, Unlink, Handshake, FileText, Network, ListPlus, ClipboardPaste, X,
+  CalendarOff
 } from "lucide-react";
 import { toast } from "sonner";
 import { PhaseReorderDialog } from "@/components/PhaseReorderDialog";
@@ -14,7 +15,7 @@ import { SurveyTab } from "@/components/SurveyTab";
 import { SchedulePauseControl } from "@/components/SchedulePauseControl";
 import { ScheduleStatusControl } from "@/components/ScheduleStatusControl";
 import { PhaseDateShiftDialog } from "@/components/PhaseDateShiftDialog";
-import { ClipboardList, ListChecks, ClipboardCheck, Layers } from "lucide-react";
+import { ClipboardList, ListChecks, ClipboardCheck, Layers, BarChart3 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { supabase } from "@/integrations/supabase/client";
 import { asDatabaseRow, looseSupabase } from "@/lib/looseSupabase";
@@ -97,6 +98,8 @@ export default function ScheduleEditor() {
   const [modules, setModules] = useState<Module[]>([]);
   /** Etapas marcadas para remoção em lote, por fase. */
   const [selecionados, setSelecionados] = useState<Record<string, string[]>>({});
+  /** Quando desligado, trocar a data de uma etapa NÃO reprograma as demais. */
+  const [autoRemarcar, setAutoRemarcar] = useState(true);
 
   const load = async () => {
     if (!id) return;
@@ -406,14 +409,16 @@ export default function ScheduleEditor() {
       return;
     }
 
-    // Ao postergar a data de uma etapa, remapeia as datas posteriores para não
-    // colidir nem cair em fim de semana (mantendo o espaçamento original).
+    // Ao postergar a data de uma etapa, remapeia as datas posteriores (só para
+    // a frente) para não colidir nem cair em fim de semana. A lista traz o estado
+    // ORIGINAL das etapas; a nova data entra só como argumento.
     const novaData = patch.planned_date;
-    if (plannedMudou && novaData) {
+    if (plannedMudou && novaData && autoRemarcar) {
       const lista = phases.flatMap((p, pi) => p.items.map((it) => ({
         id: it.id,
-        // a etapa que acabou de mudar já leva a nova data; as demais, a antiga
-        planned_date: it.id === itemId ? novaData : it.planned_date,
+        // estado original: a etapa recém-mudada mantém a data antiga aqui (o
+        // delta é calculado contra a novaData informada abaixo).
+        planned_date: it.planned_date,
         phase_position: pi,
         item_position: it.position,
       })));
@@ -704,6 +709,9 @@ export default function ScheduleEditor() {
             <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => navigate(`/cronogramas/${schedule.id}/visualizar`)}>
               <Network className="h-4 w-4" /> <span className="hidden sm:inline">Organograma</span>
             </Button>
+            <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => navigate("/relatorios")} title="Abrir relatórios (geral, cronograma e módulos)">
+              <BarChart3 className="h-4 w-4" /> <span className="hidden sm:inline">Relatórios</span>
+            </Button>
             {canEdit && (
               <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => setColarAberto(true)}>
                 <ClipboardPaste className="h-4 w-4" /> <span className="hidden sm:inline">Colar lista</span>
@@ -712,6 +720,20 @@ export default function ScheduleEditor() {
             {canEdit && (
               <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => setShowSettings((s) => !s)}>
                 <Settings2 className="h-4 w-4" /> <span className="hidden sm:inline">Detalhes</span>
+              </Button>
+            )}
+            {canEdit && (
+              <Button
+                variant={autoRemarcar ? "ghost" : "secondary"}
+                size="sm"
+                className="px-2 sm:px-3"
+                onClick={() => setAutoRemarcar((v) => !v)}
+                title={autoRemarcar
+                  ? "Reprogramar etapas ao trocar uma data: LIGADO — clique para desligar e não mexer nas outras"
+                  : "Reprogramar etapas ao trocar uma data: DESLIGADO — as outras etapas ficam como estão"}
+              >
+                {autoRemarcar ? <CalendarClock className="h-4 w-4" /> : <CalendarOff className="h-4 w-4" />}
+                <span className="hidden sm:inline">{autoRemarcar ? "Auto-remarcar" : "Sem remarcar"}</span>
               </Button>
             )}
             {!livre && (

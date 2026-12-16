@@ -16,6 +16,7 @@ import {
   Home,
   ChevronDown,
   Settings2,
+  BarChart3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -45,10 +46,11 @@ const primaryNavigation = [
   { label: "Cronogramas", to: "/cronogramas", icon: ClipboardList },
   { label: "Clientes", to: "/clientes", icon: Building2 },
   { label: "Implantações", to: "/implantacoes", icon: ClipboardCheck },
+  { label: "Relatórios", to: "/relatorios", icon: BarChart3 },
 ];
 
 const secondaryNavigation = [
-  { label: "Aceites e relatórios", to: "/relatorios", icon: FileCheck2 },
+  { label: "Aceites", to: "/relatorios", icon: FileCheck2 },
   { label: "Solicitações a cobrar", to: "/cobrar", icon: Receipt },
   { label: "Anotações por empresa", to: "/anotacoes", icon: StickyNote },
   { label: "Levantamento comercial", to: "/levantamento-comercial", icon: ClipboardList },
