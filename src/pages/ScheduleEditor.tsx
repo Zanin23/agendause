@@ -709,8 +709,8 @@ export default function ScheduleEditor() {
             <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => navigate(`/cronogramas/${schedule.id}/visualizar`)}>
               <Network className="h-4 w-4" /> <span className="hidden sm:inline">Organograma</span>
             </Button>
-            <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => navigate("/relatorios")} title="Abrir relatórios (geral, cronograma e módulos)">
-              <BarChart3 className="h-4 w-4" /> <span className="hidden sm:inline">Relatórios</span>
+            <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => navigate(`/relatorios?tab=clientes&client=${encodeURIComponent(schedule.client_name)}`)} title={`Abrir o relatório de ${schedule.client_name}`}>
+              <BarChart3 className="h-4 w-4" /> <span className="hidden sm:inline">Relatório</span>
             </Button>
             {canEdit && (
               <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => setColarAberto(true)}>

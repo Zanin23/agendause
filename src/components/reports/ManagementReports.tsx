@@ -98,7 +98,7 @@ function downloadCSV(name: string, header: string[], rows: (string | number)[][]
 }
 
 /* ---------- main ---------- */
-export default function ManagementReports() {
+export default function ManagementReports({ initialClient }: { initialClient?: string }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -144,6 +144,8 @@ export default function ManagementReports() {
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
+  // deep-link: quando chega de um cronograma (/?tab=clientes&client=NOME), foca na empresa
+  useEffect(() => { if (initialClient) setF((cur) => ({ ...cur, client: initialClient })); }, [initialClient]);
 
   /* ---- derived base data ---- */
   const today = today0();
@@ -226,6 +228,26 @@ export default function ManagementReports() {
   const lateActs = valid.filter((a) => a.state === "late").sort((a, b) => b.delay - a.delay);
   const pendencias = valid.filter((a) => a.state !== "done");
   const projStats = fSchedules.map((s) => ({ s, ...projHealth(s.id) }));
+  // agrupa por empresa (client_name) para a Visão Geral
+  const byClient = useMemo(() => {
+    const map = new Map<string, typeof projStats>();
+    projStats.forEach((p) => {
+      const k = p.s.client_name;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(p);
+    });
+    const order: Record<ProjHealth, number> = { done: 0, idle: 1, ok: 2, warn: 3, late: 4, paused: 1 };
+    return Array.from(map.entries())
+      .map(([name, stats]) => {
+        const total = stats.reduce((s, p) => s + p.total, 0);
+        const done = stats.reduce((s, p) => s + p.done, 0);
+        const late = stats.reduce((s, p) => s + p.late, 0);
+        const avg = total ? Math.round((done / total) * 100) : 0;
+        const health = stats.reduce<ProjHealth>((w, p) => (order[p.h] > order[w] ? p.h : w), stats[0].h);
+        return { name, stats, total, done, late, avg, health };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [projStats]);
 
   /* ---- module progress (per cronograma, respeitando filtros) ---- */
   const itemsByPhase = useMemo(() => {
@@ -269,6 +291,8 @@ export default function ManagementReports() {
   const apply = () => { setF(draft); };
   const clear = () => { setDraft(EMPTY); setF(EMPTY); setLateBucket("all"); setOnlyOverdue(false); };
   const quick = (patch: Partial<Filters>, t?: Tab) => { const n = { ...f, ...patch }; setDraft(n); setF(n); if (t) setTab(t); };
+  // abre o relatório focado numa empresa (filtra por cliente e vai para a aba de implantações)
+  const openCompany = (name: string) => quick({ client: name }, "implantacoes");
 
   /* ---- saved reports ---- */
   const persist = (list: Saved[]) => { setSaved(list); localStorage.setItem(SAVED_KEY, JSON.stringify(list)); };
@@ -439,9 +463,41 @@ export default function ManagementReports() {
                   <Donut data={(["done", "progress", "pending", "late"] as const).map((s) => ({ label: STATE_LABEL[s], value: valid.filter((a) => a.state === s).length, cls: { done: "bg-sky-500", progress: "bg-amber-500", pending: "bg-slate-400", late: "bg-destructive" }[s], onClick: () => s === "late" ? setTab("atividades") : quick({ activityStatus: s }, "cronograma") }))} />
                 </Panel>
               </div>
-              <Panel title="Andamento das implantações">
-                <ProjectBars stats={projStats} onOpen={(id) => navigate(`/clientes/${id}`)} />
-              </Panel>
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="text-sm font-semibold">Relatórios por empresa</h2>
+                  {f.client && <Button variant="ghost" size="sm" className="text-muted-foreground h-7 px-2" onClick={() => setF({ ...f, client: "" })}>Limpar filtro de empresa</Button>}
+                </div>
+                {byClient.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nenhuma implantação no filtro atual.</p>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {byClient.map((c) => (
+                      <Card key={c.name} className="flex flex-col">
+                        <CardContent className="p-4 flex flex-col gap-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-semibold leading-tight truncate">{c.name}</div>
+                              <div className="text-xs text-muted-foreground">{c.stats.length} implantação(ões) · {c.late} atrasada(s)</div>
+                            </div>
+                            <Badge variant="outline" className={`${PH_CLS[c.health]} shrink-0`}>{PH_LABEL[c.health]}</Badge>
+                          </div>
+                          <div>
+                            <div className="flex justify-between text-xs mb-1"><span className="text-muted-foreground">Avanço médio</span><span className="font-medium">{c.avg}%</span></div>
+                            <div className="h-2 rounded-full bg-muted overflow-hidden"><div className={`h-full ${PH_BAR[c.health]}`} style={{ width: `${Math.max(c.avg, 2)}%` }} /></div>
+                          </div>
+                          <div className="rounded-lg border border-border p-2 bg-card/40">
+                            <ProjectBars stats={c.stats} onOpen={(id) => navigate(`/clientes/${id}`)} />
+                          </div>
+                          <Button variant="outline" size="sm" className="mt-1" onClick={() => openCompany(c.name)}>
+                            <FileText className="h-4 w-4 mr-1.5" /> Abrir relatório da empresa
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           )}
 
