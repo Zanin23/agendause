@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -16,6 +16,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Card, CardContent } from "@/components/ui/card";
 import Clients from "@/pages/Clients";
 
 /* ---------- types ---------- */
@@ -120,7 +121,7 @@ export default function ManagementReports() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [s, p, i, t, b, a] = await Promise.all([
+    const [s, p, i, t, b, a, m, mp] = await Promise.all([
       supabase.from("implementation_schedules").select("id,client_name,start_date,status,use_team,modality,delay_reason"),
       supabase.from("schedule_phases").select("id,schedule_id,title"),
       supabase.from("schedule_items").select("id,phase_id,title,status,assignee,planned_date,done_date,training_id,notes").limit(10000),
@@ -297,6 +298,10 @@ export default function ManagementReports() {
 
   const filterSummary = Object.entries(f).filter(([, v]) => v).map(([k, v]) => `${k}: ${k === "project" ? schedMap.get(v)?.client_name : v}`).join(" · ");
 
+  /* ---------- segmented-control options (typed so Seg<T> infers the union) ---------- */
+  const chronoOptions: [typeof chronoView, string][] = [["grafico", "Gráfico"], ["tabela", "Tabela"], ["projeto", "Por projeto"]];
+  const lateOptions: [typeof lateBucket, string][] = [["all", "Todas"], ["0", "Hoje"], ["1-7", "1–7 dias"], ["8-15", "8–15 dias"], ["16-30", "16–30 dias"], ["30+", "+30 dias"]];
+
   /* ---------- render ---------- */
   return (
     <div className="space-y-6 mgmt-report">
@@ -455,7 +460,7 @@ export default function ManagementReports() {
                 <Mini label="Atrasadas" value={lateActs.length} tone="bad" onClick={() => setTab("atividades")} />
                 <Mini label="Futuras" value={valid.filter((a) => a.state !== "done" && pd(a.planned_date) && pd(a.planned_date)! >= today).length} />
               </div>
-              <Seg<typeof chronoView> value={chronoView} onChange={setChronoView} options={[["grafico", "Gráfico"], ["tabela", "Tabela"], ["projeto", "Por projeto"]]} />
+              <Seg value={chronoView} onChange={setChronoView} options={chronoOptions} />
               {chronoView === "grafico" && (
                 <div className="grid lg:grid-cols-2 gap-4">
                   <Panel title="Planejado x Realizado (por mês)"><PlanVsDone acts={valid} /></Panel>
@@ -483,7 +488,7 @@ export default function ManagementReports() {
                   value: lateActs.filter((a) => bucketOf(a.delay) === k).length, cls: "bg-destructive", onClick: () => setLateBucket(k),
                 }))} />
               </Panel>
-              <Seg<typeof lateBucket> value={lateBucket} onChange={setLateBucket} options={[["all", "Todas"], ["0", "Hoje"], ["1-7", "1–7 dias"], ["8-15", "8–15 dias"], ["16-30", "16–30 dias"], ["30+", "+30 dias"]]} />
+              <Seg value={lateBucket} onChange={setLateBucket} options={lateOptions} />
               <ActTable acts={lateActs.filter((a) => lateBucket === "all" || bucketOf(a.delay) === lateBucket)} showPriority />
             </div>
           )}
@@ -751,7 +756,7 @@ function Panel({ title, children, className = "" }: { title: string; children: R
   );
 }
 
-function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
+function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: Dispatch<SetStateAction<T>>; options: [T, string][] }) {
   return (
     <div className="inline-flex flex-wrap rounded-lg border border-border p-0.5 bg-card/60 print:hidden">
       {options.map(([v, l]) => (
@@ -830,14 +835,14 @@ function HBars({ data }: { data: { label: string; value: number; cls: string; on
   );
 }
 
-function Donut({ data }: { data: { label: string; value: number; cls: string; onClick?: () => void }[] }) {
+function Donut({ data, size = 128 }: { data: { label: string; value: number; cls: string; onClick?: () => void }[]; size?: number }) {
   const total = data.reduce((s, d) => s + d.value, 0);
   const COLORS: Record<string, string> = { "bg-emerald-500": "stroke-emerald-500", "bg-amber-500": "stroke-amber-500", "bg-destructive": "stroke-destructive", "bg-sky-500": "stroke-sky-500", "bg-slate-400": "stroke-slate-400" };
   let acc = 0;
   const r = 40, c = 2 * Math.PI * r;
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
-      <svg viewBox="0 0 100 100" className="mx-auto h-32 w-32 shrink-0 -rotate-90 sm:mx-0">
+      <svg viewBox="0 0 100 100" style={{ width: size, height: size }} className="mx-auto shrink-0 -rotate-90 sm:mx-0">
         <circle cx="50" cy="50" r={r} fill="none" className="stroke-muted" strokeWidth="14" />
         {total > 0 && data.map((d) => {
           const len = (d.value / total) * c; const off = acc; acc += len;
