@@ -5,7 +5,7 @@ import { ptBR } from "date-fns/locale";
 import {
   RefreshCw, Printer, Download, Filter, X, Save, FolderOpen, Copy, Trash2, Loader2,
   Building2, ListChecks, CalendarRange, GraduationCap, Code2, AlertCircle, Users, FileText,
-  ChevronRight, TrendingUp, TrendingDown,
+  ChevronRight, LayoutDashboard, Layers, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -50,6 +50,20 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "atividades", label: "Atividades" }, { id: "treinamentos", label: "Treinamentos" }, { id: "desenvolvimento", label: "Desenvolvimento" },
   { id: "pendencias", label: "Pendências" }, { id: "responsaveis", label: "Responsáveis" }, { id: "executivo", label: "Executivo" },
   { id: "modulos", label: "Módulos" },
+];
+
+// Navegação lateral do relatório (padrão de app: hierarquia rasa, 1 clique por seção)
+const SECTIONS: { key: Tab; label: string; icon: LucideIcon; desc: string }[] = [
+  { key: "geral", label: "Visão Geral", icon: LayoutDashboard, desc: "Resumo do portfólio e relatórios por empresa" },
+  { key: "implantacoes", label: "Implantações", icon: Building2, desc: "Andamento de cada implantação e seus módulos" },
+  { key: "cronograma", label: "Cronograma", icon: CalendarRange, desc: "Linha do tempo e cumprimento de prazos" },
+  { key: "atividades", label: "Atividades", icon: ListChecks, desc: "Ciclo de vida e atividades atrasadas" },
+  { key: "treinamentos", label: "Treinamentos", icon: GraduationCap, desc: "Adoção e assinaturas de treinamento" },
+  { key: "desenvolvimento", label: "Desenvolvimento", icon: Code2, desc: "Solicitações a cobrar e prazos" },
+  { key: "pendencias", label: "Pendências", icon: AlertCircle, desc: "Itens pendentes por responsável" },
+  { key: "responsaveis", label: "Responsáveis", icon: Users, desc: "Capacitação e desempenho por pessoa" },
+  { key: "executivo", label: "Executivo", icon: FileText, desc: "Visão consolidada para diretoria" },
+  { key: "modulos", label: "Módulos", icon: Layers, desc: "Progresso por módulo e etapa" },
 ];
 
 type Saved = { id: string; name: string; tab: Tab; filters: Filters; createdAt: string };
@@ -98,7 +112,7 @@ function downloadCSV(name: string, header: string[], rows: (string | number)[][]
 }
 
 /* ---------- main ---------- */
-export default function ManagementReports() {
+export default function ManagementReports({ initialClient }: { initialClient?: string }) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -144,6 +158,8 @@ export default function ManagementReports() {
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
+  // deep-link: quando chega de um cronograma (/?tab=clientes&client=NOME), foca na empresa
+  useEffect(() => { if (initialClient) setF((cur) => ({ ...cur, client: initialClient })); }, [initialClient]);
 
   /* ---- derived base data ---- */
   const today = today0();
@@ -226,6 +242,26 @@ export default function ManagementReports() {
   const lateActs = valid.filter((a) => a.state === "late").sort((a, b) => b.delay - a.delay);
   const pendencias = valid.filter((a) => a.state !== "done");
   const projStats = fSchedules.map((s) => ({ s, ...projHealth(s.id) }));
+  // agrupa por empresa (client_name) para a Visão Geral
+  const byClient = useMemo(() => {
+    const map = new Map<string, typeof projStats>();
+    projStats.forEach((p) => {
+      const k = p.s.client_name;
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(p);
+    });
+    const order: Record<ProjHealth, number> = { done: 0, idle: 1, ok: 2, warn: 3, late: 4, paused: 1 };
+    return Array.from(map.entries())
+      .map(([name, stats]) => {
+        const total = stats.reduce((s, p) => s + p.total, 0);
+        const done = stats.reduce((s, p) => s + p.done, 0);
+        const late = stats.reduce((s, p) => s + p.late, 0);
+        const avg = total ? Math.round((done / total) * 100) : 0;
+        const health = stats.reduce<ProjHealth>((w, p) => (order[p.h] > order[w] ? p.h : w), stats[0].h);
+        return { name, stats, total, done, late, avg, health };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [projStats]);
 
   /* ---- module progress (per cronograma, respeitando filtros) ---- */
   const itemsByPhase = useMemo(() => {
@@ -257,6 +293,20 @@ export default function ManagementReports() {
   const devOpen = fBilling.filter((b) => b.status === "pending");
   const devLate = devOpen.filter((b) => devDue(b) < today);
 
+  // contagem de alerta por seção (cor só para o que precisa de atenção)
+  const sectionBadge = (k: Tab): number | null => {
+    if (k === "atividades" || k === "pendencias") return lateActs.length;
+    if (k === "desenvolvimento") return devOpen.length;
+    if (k === "treinamentos") return trNoSign.length;
+    return null;
+  };
+  const sectionBadgeTone = (k: Tab) =>
+    (k === "atividades" || k === "pendencias")
+      ? "bg-red-500/15 text-red-600 dark:text-red-400"
+      : (k === "desenvolvimento" || k === "treinamentos")
+      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+      : "bg-muted text-muted-foreground";
+
   const pendOwner = (a: Activity): string => {
     const s = norm(a.assignee || "");
     if (!s) return "Outros";
@@ -269,6 +319,8 @@ export default function ManagementReports() {
   const apply = () => { setF(draft); };
   const clear = () => { setDraft(EMPTY); setF(EMPTY); setLateBucket("all"); setOnlyOverdue(false); };
   const quick = (patch: Partial<Filters>, t?: Tab) => { const n = { ...f, ...patch }; setDraft(n); setF(n); if (t) setTab(t); };
+  // abre o relatório focado numa empresa (filtra por cliente e vai para a aba de implantações)
+  const openCompany = (name: string) => quick({ client: name }, "implantacoes");
 
   /* ---- saved reports ---- */
   const persist = (list: Saved[]) => { setSaved(list); localStorage.setItem(SAVED_KEY, JSON.stringify(list)); };
@@ -377,60 +429,60 @@ export default function ManagementReports() {
         )}
       </div>
 
-      {/* tabs */}
-      <div className="flex gap-1 overflow-x-auto border-b border-border print:hidden -mx-1 px-1">
-        {TABS.map((t) => (
-          <button key={t.id} onClick={() => setTab(t.id)}
-            className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px transition-colors ${tab === t.id ? "border-primary text-primary font-medium" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {/* layout: navegação lateral + conteúdo (padrão de app, menos cliques) */}
+      <div className="flex flex-col lg:flex-row gap-5 lg:gap-6 print:flex-col">
+        <aside className="lg:w-60 lg:shrink-0 print:hidden">
+          <nav aria-label="Seções do relatório" className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible -mx-1 px-1 lg:mx-0 lg:px-0 lg:sticky lg:top-4 pb-2 lg:pb-0">
+            {SECTIONS.map((s) => {
+              const Icon = s.icon;
+              const active = tab === s.key;
+              const badge = sectionBadge(s.key);
+              return (
+                <button key={s.key} type="button" onClick={() => setTab(s.key)}
+                  aria-current={active ? "page" : undefined}
+                  className={`group flex min-w-[9rem] lg:min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2 text-sm font-medium transition whitespace-nowrap ${active ? "bg-primary text-primary-foreground border-primary shadow-sm" : "bg-card border-border/60 hover:bg-accent hover:text-accent-foreground"}`}>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 truncate">{s.label}</span>
+                  {badge != null && badge > 0 && (
+                    <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${active ? "bg-primary-foreground/20 text-primary-foreground" : sectionBadgeTone(s.key)}`}>{badge}</span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
 
-      {loading ? (
+        <main className="flex-1 min-w-0 space-y-6">
+          {/* cabeçalho da seção selecionada */}
+          <div className="print:hidden">
+            <h3 className="text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === tab)?.label}</h3>
+            <p className="text-sm text-muted-foreground">{SECTIONS.find((s) => s.key === tab)?.desc}</p>
+          </div>
+
+          {/* faixa de KPIs em destaque — F-pattern; cor saturada reservada a alertas */}
+          <KpiStrip
+            implantacoes={projStats.length}
+            atividadesPct={pct(valid.filter((a) => a.state === "done").length, valid.length)}
+            atividadesDone={valid.filter((a) => a.state === "done").length}
+            atividadesTotal={valid.length}
+            treinDone={trDone.length}
+            treinTotal={fTrainings.length}
+            atrasadas={lateActs.length}
+            desvios={devOpen.length}
+            semAssinatura={trNoSign.length}
+            onImplantacoes={() => setTab("implantacoes")}
+            onCronograma={() => setTab("cronograma")}
+            onTreinamentos={() => setTab("treinamentos")}
+            onAtividades={() => setTab("atividades")}
+            onDesenvolvimento={() => setTab("desenvolvimento")}
+          />
+
+          {loading ? (
         <div className="py-20 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
       ) : (
         <>
           {tab === "geral" && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                <Kpi icon={Building2} title="Implantações" big={projStats.length} rows={[
-                  ["Em andamento", projStats.filter((p) => p.h === "ok" || p.h === "warn").length, () => quick({ projectStatus: "ok" }, "implantacoes")],
-                  ["Concluídas", projStats.filter((p) => p.h === "done").length, () => quick({ projectStatus: "done" }, "implantacoes")],
-                  ["Em atraso", projStats.filter((p) => p.h === "late").length, () => quick({ projectStatus: "late" }, "implantacoes"), "bad"],
-                  ["Não iniciadas", projStats.filter((p) => p.h === "idle").length, () => quick({ projectStatus: "idle" }, "implantacoes")],
-                ]} />
-                <Kpi icon={ListChecks} title="Atividades" big={valid.length} rows={[
-                  ["Concluídas", valid.filter((a) => a.state === "done").length, () => quick({ activityStatus: "done" }, "cronograma")],
-                  ["Em andamento", valid.filter((a) => a.state === "progress").length, () => quick({ activityStatus: "progress" }, "cronograma")],
-                  ["Pendentes", valid.filter((a) => a.state === "pending").length, () => quick({ activityStatus: "pending" }, "cronograma")],
-                  ["Atrasadas", lateActs.length, () => setTab("atividades"), "bad"],
-                ]} />
-                <Kpi icon={CalendarRange} title="Cronograma" big={`${pct(valid.filter((a) => a.state === "done").length, valid.length)}%`} sub="cumprimento médio" trend={lateActs.length ? "down" : "up"} rows={[
-                  ["Previstas no período", valid.filter((a) => a.planned_date).length],
-                  ["Concluídas", valid.filter((a) => a.state === "done").length],
-                  ["Atrasadas", lateActs.length, () => setTab("atividades"), "bad"],
-                  ["Concluídas no prazo", valid.filter((a) => a.state === "done" && a.delay === 0).length],
-                ]} />
-                <Kpi icon={GraduationCap} title="Treinamentos" big={fTrainings.length} rows={[
-                  ["Planejados", fTrainings.filter((t) => t.status !== "concluido" && t.status !== "cancelado").length, () => quick({ trainingStatus: "agendado" }, "treinamentos")],
-                  ["Realizados", trDone.length, () => quick({ trainingStatus: "concluido" }, "treinamentos")],
-                  ["Cancelados", fTrainings.filter((t) => t.status === "cancelado").length, () => quick({ trainingStatus: "cancelado" }, "treinamentos")],
-                  ["Sem assinatura", trNoSign.length, () => quick({ trainingStatus: "concluido" }, "treinamentos"), "bad"],
-                ]} />
-                <Kpi icon={Code2} title="Desenvolvimento" big={fBilling.length} sub="solicitações" rows={[
-                  ["Abertas", devOpen.length, () => quick({ devStatus: "pending" }, "desenvolvimento")],
-                  ["Concluídas", fBilling.filter((b) => b.status === "delivered").length, () => quick({ devStatus: "delivered" }, "desenvolvimento")],
-                  ["Reprogramadas", fBilling.filter((b) => b.status === "rescheduled").length],
-                  ["Atrasadas", devLate.length, () => quick({ devStatus: "pending" }, "desenvolvimento"), "bad"],
-                ]} />
-                <Kpi icon={AlertCircle} title="Pendências" big={pendencias.length} rows={[
-                  ["Internas (implantação)", pendencias.filter((a) => pendOwner(a) === "Implantação").length, () => setTab("pendencias")],
-                  ["Do cliente", pendencias.filter((a) => pendOwner(a) === "Cliente").length, () => setTab("pendencias")],
-                  ["Do desenvolvimento", pendencias.filter((a) => pendOwner(a) === "Desenvolvimento").length, () => setTab("pendencias")],
-                  ["Vencidas", lateActs.length, () => { setOnlyOverdue(true); setTab("pendencias"); }, "bad"],
-                ]} />
-              </div>
               <div className="grid lg:grid-cols-2 gap-4">
                 <Panel title="Implantações por situação">
                   <Donut data={(Object.keys(PH_LABEL) as ProjHealth[]).map((h) => ({ label: PH_LABEL[h], value: projStats.filter((p) => p.h === h).length, cls: PH_BAR[h], onClick: () => quick({ projectStatus: h }, "implantacoes") }))} />
@@ -439,9 +491,41 @@ export default function ManagementReports() {
                   <Donut data={(["done", "progress", "pending", "late"] as const).map((s) => ({ label: STATE_LABEL[s], value: valid.filter((a) => a.state === s).length, cls: { done: "bg-sky-500", progress: "bg-amber-500", pending: "bg-slate-400", late: "bg-destructive" }[s], onClick: () => s === "late" ? setTab("atividades") : quick({ activityStatus: s }, "cronograma") }))} />
                 </Panel>
               </div>
-              <Panel title="Andamento das implantações">
-                <ProjectBars stats={projStats} onOpen={(id) => navigate(`/clientes/${id}`)} />
-              </Panel>
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="text-sm font-semibold">Relatórios por empresa</h2>
+                  {f.client && <Button variant="ghost" size="sm" className="text-muted-foreground h-7 px-2" onClick={() => setF({ ...f, client: "" })}>Limpar filtro de empresa</Button>}
+                </div>
+                {byClient.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Nenhuma implantação no filtro atual.</p>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {byClient.map((c) => (
+                      <Card key={c.name} className="flex flex-col">
+                        <CardContent className="p-4 flex flex-col gap-3">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-semibold leading-tight truncate">{c.name}</div>
+                              <div className="text-xs text-muted-foreground">{c.stats.length} implantação(ões) · {c.late} atrasada(s)</div>
+                            </div>
+                            <Badge variant="outline" className={`${PH_CLS[c.health]} shrink-0`}>{PH_LABEL[c.health]}</Badge>
+                          </div>
+                          <div>
+                            <div className="flex justify-between text-xs mb-1"><span className="text-muted-foreground">Avanço médio</span><span className="font-medium">{c.avg}%</span></div>
+                            <div className="h-2 rounded-full bg-muted overflow-hidden"><div className={`h-full ${PH_BAR[c.health]}`} style={{ width: `${Math.max(c.avg, 2)}%` }} /></div>
+                          </div>
+                          <div className="rounded-lg border border-border p-2 bg-card/40">
+                            <ProjectBars stats={c.stats} onOpen={(id) => navigate(`/clientes/${id}`)} />
+                          </div>
+                          <Button variant="outline" size="sm" className="mt-1" onClick={() => openCompany(c.name)}>
+                            <FileText className="h-4 w-4 mr-1.5" /> Abrir relatório da empresa
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           )}
 
@@ -650,6 +734,8 @@ export default function ManagementReports() {
           )}
         </>
       )}
+        </main>
+      </div>
     </div>
   );
 }
@@ -715,29 +801,6 @@ function Sel({ label, value, onChange, options }: { label: string; value: string
   );
 }
 
-function Kpi({ icon: Icon, title, big, sub, rows, trend }: {
-  icon: React.ComponentType<{ className?: string }>; title: string; big: number | string; sub?: string; trend?: "up" | "down";
-  rows: [string, number, (() => void)?, "bad"?][];
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-card/70 p-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm font-medium"><span className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center"><Icon className="h-4 w-4" /></span>{title}</div>
-        {trend && (trend === "up" ? <TrendingUp className="h-4 w-4 text-emerald-500" /> : <TrendingDown className="h-4 w-4 text-destructive" />)}
-      </div>
-      <div className="mt-3 flex items-baseline gap-2"><span className="text-3xl font-semibold tabular-nums tracking-tight">{big}</span><span className="text-xs text-muted-foreground">{sub ?? "total"}</span></div>
-      <div className="mt-3 grid grid-cols-2 gap-1.5">
-        {rows.map(([l, v, on, tone]) => (
-          <button key={l} disabled={!on} onClick={on}
-            className={`flex items-center justify-between rounded-md px-2 py-1.5 text-xs text-left transition-colors ${on ? "hover:bg-muted" : "cursor-default"} ${tone === "bad" && v > 0 ? "text-destructive" : "text-muted-foreground"}`}>
-            <span className="truncate">{l}</span><span className="font-semibold tabular-nums text-foreground ml-2">{v}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function Mini({ label, value, tone, onClick }: { label: string; value: number; tone?: "bad" | "good" | "warn" | "info"; onClick?: () => void }) {
   const c = tone === "bad" ? "text-destructive" : tone === "good" ? "text-emerald-800 dark:text-emerald-400" : tone === "warn" ? "text-amber-800 dark:text-amber-400" : tone === "info" ? "text-sky-800 dark:text-sky-400" : "text-foreground";
   return (
@@ -753,6 +816,62 @@ function Panel({ title, children, className = "" }: { title: string; children: R
     <section className={`w-full min-w-0 rounded-xl border border-border bg-card/60 p-4 break-inside-avoid ${className}`}>
       <h3 className="mb-3 break-words text-sm font-semibold">{title}</h3>{children}
     </section>
+  );
+}
+
+// Faixa de KPIs em destaque (topo do relatório). Cor saturada só para alertas.
+function KpiStrip(p: {
+  implantacoes: number;
+  atividadesPct: number;
+  atividadesDone: number;
+  atividadesTotal: number;
+  treinDone: number;
+  treinTotal: number;
+  atrasadas: number;
+  desvios: number;
+  semAssinatura: number;
+  onImplantacoes: () => void;
+  onCronograma: () => void;
+  onTreinamentos: () => void;
+  onAtividades: () => void;
+  onDesenvolvimento: () => void;
+}) {
+  const cards: {
+    key: string; title: string; value: string; sub?: string; hero?: boolean;
+    tone?: "neutral" | "bad" | "warn" | "muted"; onClick?: () => void;
+  }[] = [
+    { key: "imp", title: "Implantações ativas", value: String(p.implantacoes), sub: "em andamento", hero: true, onClick: p.onImplantacoes },
+    { key: "ativ", title: "Atividades concluídas", value: `${p.atividadesPct}%`, sub: `${p.atividadesDone} de ${p.atividadesTotal}`, onClick: p.onCronograma },
+    { key: "trein", title: "Treinamentos concluídos", value: String(p.treinDone), sub: `${p.treinTotal} previstos`, onClick: p.onTreinamentos },
+    { key: "atr", title: "Atividades atrasadas", value: String(p.atrasadas), sub: "precisam de ação", tone: "bad", onClick: p.onAtividades },
+    { key: "desv", title: "Desvios em aberto", value: String(p.desvios), sub: "não resolvidos", tone: "warn", onClick: p.onDesenvolvimento },
+    { key: "sem", title: "Treinam. sem assinatura", value: String(p.semAssinatura), sub: "pendentes", tone: "muted" },
+  ];
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      {cards.map((c) => {
+        const toneCls = c.tone === "bad"
+          ? "border-red-300/70 bg-red-50 dark:bg-red-950/25 dark:border-red-900/50"
+          : c.tone === "warn"
+          ? "border-amber-300/70 bg-amber-50 dark:bg-amber-950/25 dark:border-amber-900/50"
+          : c.tone === "muted"
+          ? "border-dashed"
+          : "";
+        const valueCls = c.tone === "bad"
+          ? "text-red-600 dark:text-red-400"
+          : c.tone === "warn"
+          ? "text-amber-600 dark:text-amber-400"
+          : "text-foreground";
+        return (
+          <button key={c.key} type="button" onClick={c.onClick}
+            className={`text-left rounded-xl border bg-card p-3 sm:p-4 transition hover:shadow-sm hover:border-primary/40 ${c.hero ? "border-l-4 border-l-primary" : ""} ${toneCls} ${c.onClick ? "cursor-pointer" : "cursor-default"}`}>
+            <div className="text-[11px] uppercase tracking-wider text-muted-foreground leading-tight">{c.title}</div>
+            <div className={`mt-1.5 font-bold tabular-nums tracking-tight ${c.hero ? "text-3xl sm:text-4xl" : "text-2xl sm:text-3xl"} ${valueCls}`}>{c.value}</div>
+            {c.sub && <div className="text-xs text-muted-foreground mt-0.5">{c.sub}</div>}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

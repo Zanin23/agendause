@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { addDays, addWeeks, endOfWeek, format, startOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
@@ -57,6 +57,13 @@ const Reports = () => {
   const { isAdmin, hasScreenPermission, loading: roleLoading } = usePermissions();
   const [rows, setRows] = useState<TrainingRow[]>([]);
   const [tab, setTab] = useState<"aceites" | "clientes" | "avulsos">("aceites");
+  const [searchParams] = useSearchParams();
+  // deep-link: /relatorios?tab=clientes&client=NOME abre direto no relatório da empresa
+  useEffect(() => {
+    const t = searchParams.get("tab");
+    if (t === "aceites" || t === "clientes" || t === "avulsos") setTab(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [query, setQuery] = useState("");
   const [filterClient, setFilterClient] = useState<string>("__all__");
   const [filterStatus, setFilterStatus] = useState<"all" | "agendado" | "cancelado" | "concluido">("all");
@@ -292,7 +299,7 @@ const Reports = () => {
         </div>
 
         {tab === "clientes" ? (
-          <ManagementReports />
+          <ManagementReports initialClient={searchParams.get("client") ?? undefined} />
         ) : tab === "avulsos" ? (
           <StandaloneTerms />
         ) : (
