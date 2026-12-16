@@ -26,6 +26,7 @@ import {
   isPausedStatus,
   payloadStatus,
   planejarRemarcacao,
+  remapearDatasPosteriores,
   scheduleStatusLabel,
   scheduleStatusVariant,
 } from "../../src/lib/schedule.ts";
@@ -114,6 +115,82 @@ test("fase sem etapas (ou só com concluídas) não gera plano", () => {
   assert.deepEqual(plano.alteracoes, []);
   assert.equal(plano.janelaAtual, null);
   assert.equal(plano.ignorados, 1);
+});
+
+/* ---------- postergar uma etapa remapeia as datas posteriores ---------- */
+
+// 2026-11-19 é quinta, 20 sexta, 21 sábado, 22 domingo, 23 segunda.
+test("postergar 19→20 empurra o treinamento do dia 20 para 23 (pula o fim de semana)", () => {
+  const itens = [
+    { id: "t19", planned_date: "2026-11-19" }, // o que atrasou (quinta)
+    { id: "t20", planned_date: "2026-11-20" }, // o que estava no dia 20 (sexta)
+  ];
+  const alteracoes = remapearDatasPosteriores(itens, "t19", "2026-11-20");
+  // 20+1 = 21 (sábado) → segunda 23
+  assert.deepEqual(alteracoes, [{ id: "t20", de: "2026-11-20", para: "2026-11-23" }]);
+});
+
+test("mantém o espaçamento original entre as etapas posteriores", () => {
+  const itens = [
+    { id: "a", planned_date: "2026-10-12" }, // segunda
+    { id: "b", planned_date: "2026-10-14" }, // quarta (gap 2)
+    { id: "c", planned_date: "2026-10-19" }, // segunda (gap 5)
+  ];
+  // a vira 10/10-19 (seg), b respeita gap 2 → 10/21 (qua), c respeita gap 5 → 10/26
+  const alteracoes = remapearDatasPosteriores(itens, "a", "2026-10-19");
+  assert.deepEqual(
+    alteracoes,
+    [
+      { id: "b", de: "2026-10-14", para: "2026-10-21" },
+      { id: "c", de: "2026-10-19", para: "2026-10-26" },
+    ],
+  );
+});
+
+test("não puxa datas posteriores para trás quando a etapa antecipa", () => {
+  const itens = [
+    { id: "a", planned_date: "2026-10-12" },
+    { id: "b", planned_date: "2026-10-20" },
+  ];
+  const alteracoes = remapearDatasPosteriores(itens, "a", "2026-10-05");
+  assert.deepEqual(alteracoes, []);
+});
+
+test("só remapeia quem vem DEPOIS em ordem de data (não as anteriores)", () => {
+  const itens = [
+    { id: "antiga", planned_date: "2026-10-10" },
+    { id: "alvo", planned_date: "2026-10-15" },
+    { id: "futura", planned_date: "2026-10-25" },
+  ];
+  const alteracoes = remapearDatasPosteriores(itens, "alvo", "2026-10-20");
+  assert.deepEqual(
+    alteracoes.map((a) => a.id),
+    ["futura"],
+  );
+  assert.ok(!alteracoes.some((a) => a.id === "antiga"));
+});
+
+test("etapa sem data não participa do remapeamento", () => {
+  const itens = [
+    { id: "a", planned_date: "2026-10-17" },
+    { id: "b", planned_date: null },
+    { id: "c", planned_date: "2026-10-18" },
+  ];
+  const alteracoes = remapearDatasPosteriores(itens, "a", "2026-10-18");
+  // b sem data fica de fora; c vai para 21
+  assert.deepEqual(
+    alteracoes.map((a) => a.id),
+    ["c"],
+  );
+});
+
+test("nova data inválida não gera remapeamento", () => {
+  const itens = [
+    { id: "a", planned_date: "2026-10-17" },
+    { id: "b", planned_date: "2026-10-18" },
+  ];
+  assert.deepEqual(remapearDatasPosteriores(itens, "a", ""), []);
+  assert.deepEqual(remapearDatasPosteriores(itens, "a", "2026-13-40"), []);
 });
 
 test("etapa 'não aplicável' fica fora por padrão e entra com incluirConcluidos", () => {

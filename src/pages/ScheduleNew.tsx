@@ -90,7 +90,20 @@ export default function ScheduleNew() {
   const [equipeLivre, setEquipeLivre] = useState("");
 
   const [saving, setSaving] = useState(false);
+  const [defaultScheduleId, setDefaultScheduleId] = useState<string | null>(null);
   const availableTemplates = templates.filter((template) => isTemplateForType(template, systemType));
+
+  // Cronograma padrão (is_default=true) usado como origem de novos cronogramas.
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase
+        .from("implementation_schedules")
+        .select("id")
+        .eq("is_default", true)
+        .limit(1);
+      if (data && data.length) setDefaultScheduleId((data[0] as { id: string }).id);
+    })();
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -112,8 +125,132 @@ export default function ScheduleNew() {
     if (pick) setTemplateId(pick.id);
   }, [systemType, templates]);
 
+  /** Desloca uma data ISO em N dias (ou null). Usado para reaproveitar as datas do padrão. */
+  const shiftDate = (iso: string | null, deltaDays: number) =>
+    !iso ? null : format(new Date(new Date(iso + "T00:00:00").getTime() + deltaDays * 86400000), "yyyy-MM-dd");
+
+  /** Copia fases, etapas, módulos e vínculos do cronograma padrão para um novo. */
+  const copiarDoPadrao = async (): Promise<string> => {
+    const srcId = defaultScheduleId!;
+    const { data: src, error: e0 } = await supabase
+      .from("implementation_schedules")
+      .select("start_date, observations")
+      .eq("id", srcId)
+      .single();
+    if (e0) throw e0;
+    const delta = Math.round(
+      (new Date(startDate + "T00:00:00").getTime() - new Date((src!.start_date as string) + "T00:00:00").getTime()) / 86400000,
+    );
+
+    const { data: sched, error: e1 } = await supabase
+      .from("implementation_schedules")
+      .insert(({
+        owner_id: user!.id,
+        kind: "implantacao",
+        client_name: clientName.trim(),
+        client_email: clientEmail.trim() || null,
+        start_date: startDate,
+        cadence,
+        modality,
+        use_team: team.split(",").map((s) => s.trim()).filter(Boolean),
+        observations: src!.observations,
+      }) as never)
+      .select("id")
+      .single();
+    if (e1) throw e1;
+    const newId = sched!.id as string;
+
+    const { data: srcPhases } = await supabase
+      .from("schedule_phases")
+      .select("id, position, title, description")
+      .eq("schedule_id", srcId)
+      .order("position", { ascending: true });
+    const fases = (srcPhases ?? []) as { id: string; position: number; title: string; description: string | null }[];
+    const oldToNewPhase: Record<string, string> = {};
+    for (const f of fases) {
+      const { data: pf, error: e2 } = await supabase
+        .from("schedule_phases")
+        .insert(({ schedule_id: newId, position: f.position, title: f.title, description: f.description }) as never)
+        .select("id")
+        .single();
+      if (e2) throw e2;
+      oldToNewPhase[f.id] = pf!.id as string;
+    }
+
+    if (fases.length) {
+      const { data: srcItems } = await supabase
+        .from("schedule_items")
+        .select("phase_id, position, title, description, assignee, notes, status, planned_date")
+        .in("phase_id", fases.map((f) => f.id))
+        .order("position", { ascending: true });
+      for (const it of (srcItems ?? []) as any[]) {
+        const { error: e3 } = await supabase.from("schedule_items").insert(({
+          phase_id: oldToNewPhase[it.phase_id],
+          position: it.position,
+          title: it.title,
+          description: it.description,
+          assignee: it.assignee,
+          notes: it.notes,
+          status: it.status,
+          planned_date: shiftDate(it.planned_date, delta),
+          done_date: null,
+        }) as never);
+        if (e3) throw e3;
+      }
+    }
+
+    const { data: srcModules } = await supabase
+      .from("schedule_modules")
+      .select("id, position, title, description, planned_start_date, planned_end_date")
+      .eq("schedule_id", srcId)
+      .order("position", { ascending: true });
+    const mods = (srcModules ?? []) as {
+      id: string; position: number; title: string; description: string | null;
+      planned_start_date: string | null; planned_end_date: string | null;
+    }[];
+    const oldToNewModule: Record<string, string> = {};
+    for (const m of mods) {
+      const { data: pm, error: e4 } = await supabase
+        .from("schedule_modules")
+        .insert(({
+          schedule_id: newId,
+          position: m.position,
+          title: m.title,
+          description: m.description,
+          planned_start_date: shiftDate(m.planned_start_date, delta),
+          planned_end_date: shiftDate(m.planned_end_date, delta),
+        }) as never)
+        .select("id")
+        .single();
+      if (e4) throw e4;
+      oldToNewModule[m.id] = pm!.id as string;
+    }
+
+    if (mods.length) {
+      const { data: links } = await supabase
+        .from("schedule_module_phases")
+        .select("module_id, phase_id, position")
+        .in("module_id", mods.map((m) => m.id));
+      const novos = ((links ?? []) as any[])
+        .map((l) => ({
+          module_id: oldToNewModule[l.module_id],
+          phase_id: oldToNewPhase[l.phase_id],
+          position: l.position,
+        }))
+        .filter((l) => l.module_id && l.phase_id);
+      if (novos.length) {
+        const { error: e5 } = await supabase.from("schedule_module_phases").insert(novos as never);
+        if (e5) throw e5;
+      }
+    }
+
+    return newId;
+  };
+
   const criarImplantacao = async () => {
     if (!clientName.trim()) throw new Error("Informe o nome do cliente");
+    // Cronograma padrão (is_default) tem prioridade sobre o template.
+    if (defaultScheduleId) return await copiarDoPadrao();
     // Resolve template by current systemType to avoid stale templateId after toggling ERP/PDV.
     const tplByType = pickTemplateForType(templates, systemType);
     const tplById = templates.find((t) => t.id === templateId);
@@ -470,16 +607,25 @@ export default function ScheduleNew() {
                   <Textarea value={team} onChange={(e) => setTeam(e.target.value)} rows={2} />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label>Template</Label>
-                  <select
-                    value={templateId}
-                    onChange={(e) => setTemplateId(e.target.value)}
-                    className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
-                  >
-                    {availableTemplates.map((t) => (
-                      <option key={t.id} value={t.id}>{t.name}</option>
-                    ))}
-                  </select>
+                  {defaultScheduleId ? (
+                    <p className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+                      Será criado a partir do <strong>cronograma padrão</strong> (modelo “teste” de 14/12),
+                      incluindo os módulos e o agrupamento de fases. As datas são deslocadas conforme o início informado.
+                    </p>
+                  ) : (
+                    <>
+                      <Label>Template</Label>
+                      <select
+                        value={templateId}
+                        onChange={(e) => setTemplateId(e.target.value)}
+                        className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+                      >
+                        {availableTemplates.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name}</option>
+                        ))}
+                      </select>
+                    </>
+                  )}
                 </div>
               </div>
               <div className="flex justify-end gap-2">

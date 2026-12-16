@@ -330,3 +330,74 @@ export function descreveDeslocamento(dias: number): string {
   if (!dias) return "sem mudança de prazo";
   return dias > 0 ? `adiadas ${dias} dia(s)` : `antecipadas ${-dias} dia(s)`;
 }
+
+/* ===========================================================================
+   Postergar uma etapa remapeia as datas posteriores (sem fim de semana)
+
+   Quando a data prevista de uma etapa muda, todas as etapas que vêm DEPOIS
+   dela (em ordem de data) são remarcadas para manter o espaçamento original
+   entre etapas consecutivas. Nenhuma delas cai em sábado/domingo: se a data
+   calculada for fim de semana, ela passa para a segunda-feira.
+
+   Ex.: treinamento dia 17 vira 18 e outro era dia 18 → esse outro vai para 21
+   (19 é sábado, 20 é domingo). O remapeamento só empurra datas para a frente:
+   se a etapa mudou para uma data mais cedo, as posteriores não são puxadas
+   para trás.
+--------------------------------------------------------------------------- */
+export type ItemParaCascata = {
+  id: string;
+  planned_date: string | null;
+  phase_position?: number | null;
+  item_position?: number | null;
+};
+
+/**
+ * Dada a lista de etapas do cronograma e a nova data da etapa alterada,
+ * devolve as mudanças a aplicar nas etapas posteriores (id, de, para).
+ * A própria etapa alterada não entra no resultado (já foi salva à parte).
+ */
+export function remapearDatasPosteriores(
+  items: ItemParaCascata[],
+  changedId: string,
+  novaDataISO: string,
+): AlteracaoData[] {
+  const nova = diaISO(novaDataISO);
+  if (!nova) return [];
+
+  const comData = items
+    .map((i) => ({
+      id: i.id,
+      data: diaISO(i.planned_date),
+      fase: i.phase_position ?? 0,
+      ordem: i.item_position ?? 0,
+    }))
+    .filter((i): i is { id: string; data: string; fase: number; ordem: number } => !!i.data);
+
+  if (!comData.some((i) => i.id === changedId)) return [];
+
+  // Ordem cronológica estável: data, depois posição da fase, depois da etapa.
+  const ordenados = [...comData].sort(
+    (a, b) => a.data.localeCompare(b.data) || a.fase - b.fase || a.ordem - b.ordem,
+  );
+  const idx = ordenados.findIndex((i) => i.id === changedId);
+
+  // A etapa alterada fica com a data que o usuário escolheu (não a reajustamos).
+  const resultado: Record<string, string> = { [changedId]: nova };
+
+  for (let i = idx + 1; i < ordenados.length; i++) {
+    const atual = ordenados[i];
+    const anterior = ordenados[i - 1];
+    const gap = Math.round(
+      (diaLocal(atual.data).getTime() - diaLocal(anterior.data).getTime()) / 86400000,
+    );
+    // Mantém o espaçamento original; no mínimo 1 dia para não colar na anterior.
+    const candidata = toBusinessDay(addDays(diaLocal(resultado[anterior.id]), Math.max(gap, 1)));
+    const candidataISO = isoDe(candidata);
+    // Só empurra para a frente: mantém a data antiga se ela já estivesse à frente.
+    resultado[atual.id] = candidataISO > atual.data ? candidataISO : atual.data;
+  }
+
+  return ordenados
+    .filter((i) => i.id !== changedId && resultado[i.id] !== undefined && resultado[i.id] !== i.data)
+    .map((i) => ({ id: i.id, de: i.data, para: resultado[i.id] }));
+}
