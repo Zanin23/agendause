@@ -46,7 +46,7 @@ const primaryNavigation = [
   { label: "Cronogramas", to: "/cronogramas", icon: ClipboardList },
   { label: "Clientes", to: "/clientes", icon: Building2 },
   { label: "Implantações", to: "/implantacoes", icon: ClipboardCheck },
-  { label: "Relatórios", to: "/relatorios", icon: BarChart3 },
+  { label: "Relatórios", to: "/relatorios?tab=clientes", icon: BarChart3 },
 ];
 
 const secondaryNavigation = [
@@ -77,7 +77,10 @@ export const AppHeader = () => {
     .join("")
     .toUpperCase();
 
-  const isActive = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
+  const isActive = (to: string) => {
+    const base = to.split("?")[0];
+    return pathname === base || pathname.startsWith(`${base}/`);
+  };
   const isSecondaryActive = secondaryNavigation.some((item) => isActive(item.to));
   const mobileNavigation = [
     { label: "Início", to: "/", icon: Home },
