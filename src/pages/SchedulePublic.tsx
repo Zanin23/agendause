@@ -1,413 +1,862 @@
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { format } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
+import type { LucideIcon } from "lucide-react";
 import { ptBR } from "date-fns/locale";
-import { toast } from "sonner";
-import { CalendarPlus, CheckCircle2, Clock3, List, Network } from "lucide-react";
-import ReactFlow, { Background, Controls, Edge, Handle, MiniMap, Node, NodeProps, Position } from "reactflow";
-import "reactflow/dist/style.css";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  AlertTriangle,
+  CalendarDays,
+  CheckCircle2,
+  Circle,
+  Clock3,
+  Layers,
+  ListChecks,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { SEO } from "@/components/SEO";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import logoAsset from "@/assets/logo-use-sistemas.png.asset.json";
-import { STATUS_LABELS, STATUS_COLORS, tituloDoCronograma } from "@/lib/schedule";
+import { supabase } from "@/integrations/supabase/client";
 
-type PublicNodeData = {
-  kind: "phase" | "item";
+type PublicItem = {
+  id: string;
+  position: number;
   title: string;
-  phaseNumber?: number;
-  progress?: number;
-  item?: any;
-  onSchedule?: (item: any) => void;
+  planned_date: string | null;
+  done_date: string | null;
+  status: string;
 };
 
-const PublicScheduleNode = ({ data }: NodeProps<PublicNodeData>) => {
-  if (data.kind === "phase") {
-    return (
-      <div className="w-72 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3 shadow-lg shadow-primary/10">
-        <Handle type="target" position={Position.Left} className="!h-2.5 !w-2.5 !border-background !bg-primary" />
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-primary">Fase {data.phaseNumber}</span>
-          <span className="text-xs font-semibold text-muted-foreground">{data.progress}%</span>
-        </div>
-        <div className="mt-1 line-clamp-2 text-sm font-bold leading-snug" title={data.title}>{data.title}</div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-          <div className="h-full rounded-full bg-primary" style={{ width: `${data.progress ?? 0}%` }} />
-        </div>
-        <Handle type="source" position={Position.Right} className="!h-2.5 !w-2.5 !border-background !bg-primary" />
-        <Handle type="source" position={Position.Bottom} id="items" className="!h-2.5 !w-2.5 !border-background !bg-primary" />
-      </div>
-    );
+type PublicPhase = {
+  id: string;
+  position: number;
+  title: string;
+  items: PublicItem[];
+};
+
+type PublicModule = {
+  id: string;
+  position: number;
+  title: string;
+  planned_start_date: string | null;
+  planned_end_date: string | null;
+  actual_end_date: string | null;
+  phase_ids: string[];
+};
+
+type PublicScheduleData = {
+  schedule: {
+    client_name: string | null;
+    kind?: string | null;
+    title?: string | null;
+    subject?: string | null;
+    status?: string | null;
+    start_date?: string | null;
+    updated_at?: string | null;
+  };
+  last_updated?: string | null;
+  phases?: PublicPhase[];
+  modules?: PublicModule[];
+};
+
+type ProgressState = "completed" | "in_progress" | "not_started" | "overdue" | "attention";
+type Filter = "all" | "overdue" | "in_progress" | "completed";
+
+type PhaseView = PublicPhase & {
+  items: PublicItem[];
+  total: number;
+  done: number;
+  percent: number;
+  startDate: string | null;
+  endDate: string | null;
+  overdueItems: number;
+  attentionItems: number;
+  state: ProgressState;
+};
+
+type ModuleView = {
+  id: string;
+  title: string;
+  position: number;
+  phases: PhaseView[];
+  total: number;
+  done: number;
+  percent: number;
+  startDate: string | null;
+  endDate: string | null;
+  actualEndDate: string | null;
+  overdueItems: number;
+  attentionItems: number;
+  deadlineOverdue: boolean;
+  state: ProgressState;
+};
+
+const FIXED_STATUS: Record<ProgressState, { label: string; color: string; foreground: string }> = {
+  completed: { label: "Concluído", color: "#16A34A", foreground: "#022C15" },
+  in_progress: { label: "Em andamento", color: "#2563EB", foreground: "#FFFFFF" },
+  not_started: { label: "Não iniciado", color: "#64748B", foreground: "#FFFFFF" },
+  overdue: { label: "Atrasado", color: "#DC2626", foreground: "#FFFFFF" },
+  attention: { label: "Atenção", color: "#D97706", foreground: "#1C1917" },
+};
+
+const fixedStatusForTask = (item: PublicItem, today: string): ProgressState => {
+  if (item.status === "done") return "completed";
+  if (item.planned_date && item.planned_date < today) return "overdue";
+  if (item.status === "blocked") return "attention";
+  if (item.status === "in_progress") return "in_progress";
+  return "not_started";
+};
+
+const dateOnly = (value?: string | null) => {
+  if (!value) return null;
+  const date = parseISO(value.length === 10 ? `${value}T12:00:00` : value);
+  return isValid(date) ? date : null;
+};
+
+const formattedDate = (value?: string | null) => {
+  const date = dateOnly(value);
+  return date ? format(date, "d MMM yyyy", { locale: ptBR }) : null;
+};
+
+const formattedTimestamp = (value?: string | null) => {
+  const date = dateOnly(value);
+  return date ? format(date, "d 'de' MMMM 'de' yyyy · HH:mm", { locale: ptBR }) : "Sem informação";
+};
+
+const minDate = (values: Array<string | null | undefined>) => {
+  const dates = values.filter((value): value is string => Boolean(value)).sort();
+  return dates[0] ?? null;
+};
+
+const maxDate = (values: Array<string | null | undefined>) => {
+  const dates = values.filter((value): value is string => Boolean(value)).sort();
+  return dates[dates.length - 1] ?? null;
+};
+
+const isApplicable = (item: PublicItem) => item.status !== "not_applicable";
+const isLate = (item: PublicItem, today: string) =>
+  isApplicable(item) && item.status !== "done" && Boolean(item.planned_date && item.planned_date < today);
+
+function phaseView(phase: PublicPhase, today: string): PhaseView {
+  const items = (phase.items ?? []).filter(isApplicable).sort((a, b) => a.position - b.position);
+  const done = items.filter((item) => item.status === "done").length;
+  const total = items.length;
+  const overdueItems = items.filter((item) => isLate(item, today)).length;
+  const attentionItems = items.filter((item) => item.status === "blocked" && !isLate(item, today)).length;
+  const startDate = minDate(items.map((item) => item.planned_date));
+  const endDate = maxDate(items.map((item) => item.planned_date));
+  const allDone = total > 0 && done === total;
+  const pastPlannedEnd = Boolean(endDate && endDate < today && done < total);
+  const state: ProgressState = allDone
+    ? "completed"
+    : overdueItems > 0 || pastPlannedEnd
+      ? "overdue"
+      : attentionItems > 0
+        ? "attention"
+        : done > 0 || items.some((item) => item.status === "in_progress")
+          ? "in_progress"
+          : "not_started";
+
+  return {
+    ...phase,
+    items,
+    total,
+    done,
+    percent: total ? Math.round((done / total) * 100) : 0,
+    startDate,
+    endDate,
+    overdueItems,
+    attentionItems,
+    state,
+  };
+}
+
+function moduleView(
+  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date">,
+  phases: PhaseView[],
+  today: string,
+): ModuleView {
+  const items = phases.flatMap((phase) => phase.items);
+  const total = items.length;
+  const done = items.filter((item) => item.status === "done").length;
+  const overdueItems = items.filter((item) => isLate(item, today)).length;
+  const attentionItems = items.filter((item) => item.status === "blocked" && !isLate(item, today)).length;
+  const startDate = source.planned_start_date ?? minDate(phases.map((phase) => phase.startDate));
+  const endDate = source.planned_end_date ?? maxDate(phases.map((phase) => phase.endDate));
+  const complete = total > 0 ? done === total : Boolean(source.actual_end_date);
+  const deadlineOverdue = Boolean(endDate && endDate < today && !complete);
+  const state: ProgressState = complete
+    ? "completed"
+    : overdueItems > 0 || deadlineOverdue || phases.some((phase) => phase.state === "overdue")
+      ? "overdue"
+      : attentionItems > 0
+        ? "attention"
+        : done > 0 || items.some((item) => item.status === "in_progress")
+          ? "in_progress"
+          : "not_started";
+
+  return {
+    ...source,
+    phases,
+    total,
+    done,
+    percent: total ? Math.round((done / total) * 100) : complete ? 100 : 0,
+    startDate,
+    endDate,
+    actualEndDate: source.actual_end_date,
+    overdueItems,
+    attentionItems,
+    deadlineOverdue,
+    state,
+  };
+}
+
+function dashboardData(data: PublicScheduleData, today: string) {
+  const phases = [...(data.phases ?? [])]
+    .sort((a, b) => a.position - b.position)
+    .map((phase) => phaseView(phase, today));
+  const phasesById = new Map(phases.map((phase) => [phase.id, phase]));
+  const sourceModules = [...(data.modules ?? [])].sort((a, b) => a.position - b.position);
+  const assignedPhaseIds = new Set(sourceModules.flatMap((module) => module.phase_ids ?? []));
+  let modules: ModuleView[];
+
+  if (sourceModules.length === 0) {
+    const phasesToShow = phases.filter((phase) => phase.total > 0);
+    modules = phasesToShow.length > 0
+      ? [
+          moduleView(
+            {
+              id: "plano-de-implantacao",
+              position: 0,
+              title: "Plano de implantação",
+              planned_start_date: null,
+              planned_end_date: null,
+              actual_end_date: null,
+            },
+            phasesToShow,
+            today,
+          ),
+        ]
+      : [];
+  } else {
+    modules = sourceModules.map((module) => {
+      const modulePhases = (module.phase_ids ?? [])
+        .map((phaseId) => phasesById.get(phaseId))
+        .filter((phase): phase is PhaseView => Boolean(phase && phase.total > 0));
+      return moduleView(module, modulePhases, today);
+    });
+
+    const unassigned = phases.filter((phase) => phase.total > 0 && !assignedPhaseIds.has(phase.id));
+    if (unassigned.length > 0) {
+      modules.push(
+        moduleView(
+          {
+            id: "outras-etapas",
+            position: Number.MAX_SAFE_INTEGER,
+            title: "Outras etapas",
+            planned_start_date: null,
+            planned_end_date: null,
+            actual_end_date: null,
+          },
+          unassigned,
+          today,
+        ),
+      );
+    }
   }
 
-  const it = data.item;
-  const canSchedule = it.status !== "done" && it.status !== "not_applicable";
-  const label = it.approval_status === "pending" || it.scheduled_date ? "Trocar data" : "Agendar data";
+  const allItems = phases.flatMap((phase) => phase.items);
+  const totalTasks = allItems.length;
+  const completedTasks = allItems.filter((item) => item.status === "done").length;
+  const overdueTasks = allItems.filter((item) => isLate(item, today));
+  const attentionTasks = allItems.filter((item) => item.status === "blocked" && !isLate(item, today));
+  const isComplete = totalTasks > 0
+    ? completedTasks === totalTasks
+    : data.schedule.status === "completed";
+  const completedModules = modules.filter((module) => module.state === "completed").length;
+  const overduePhases = phases.filter((phase) => phase.state === "overdue" && phase.overdueItems === 0);
+  const expiredModulesWithoutLateTasks = modules.filter(
+    (module) => module.deadlineOverdue && module.overdueItems === 0 && !module.phases.some((phase) => phase.state === "overdue"),
+  );
+  const delayedCount = overdueTasks.length + overduePhases.length + expiredModulesWithoutLateTasks.length;
+  const forecast = maxDate([
+    ...modules.map((module) => module.endDate),
+    ...allItems.map((item) => item.planned_date),
+  ]) ?? maxDate(modules.map((module) => module.actualEndDate));
+  const hasPlannedDates = Boolean(forecast || allItems.some((item) => item.planned_date));
+  const paused = data.schedule.status === "paused" || data.schedule.status === "waiting_client";
+  const overallPercent = isComplete ? 100 : totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
+  let verdict: { tone: ProgressState; message: string };
+  if (isComplete) {
+    verdict = { tone: "completed", message: "Parabéns! Sua implantação foi 100% concluída." };
+  } else if (overdueTasks.length > 0) {
+    const count = overdueTasks.length;
+    verdict = {
+      tone: "overdue",
+      message: count === 1
+        ? "Atenção: existe 1 tarefa atrasada que precisa de acompanhamento."
+        : `Atenção: existem ${count} tarefas atrasadas que precisam de acompanhamento.`,
+    };
+  } else if (overduePhases.length > 0) {
+    const count = overduePhases.length;
+    verdict = {
+      tone: "overdue",
+      message: count === 1
+        ? "Atenção: existe 1 fase atrasada que precisa de acompanhamento."
+        : `Atenção: existem ${count} fases atrasadas que precisam de acompanhamento.`,
+    };
+  } else if (expiredModulesWithoutLateTasks.length > 0) {
+    const count = expiredModulesWithoutLateTasks.length;
+    verdict = {
+      tone: "overdue",
+      message: count === 1
+        ? "Atenção: 1 módulo passou da previsão e ainda tem etapas em aberto."
+        : `Atenção: ${count} módulos passaram da previsão e ainda têm etapas em aberto.`,
+    };
+  } else if (attentionTasks.length > 0) {
+    const count = attentionTasks.length;
+    verdict = {
+      tone: "attention",
+      message: count === 1
+        ? "Atenção: existe 1 tarefa que precisa de acompanhamento."
+        : `Atenção: existem ${count} tarefas que precisam de acompanhamento.`,
+    };
+  } else if (paused) {
+    verdict = { tone: "attention", message: "A implantação está em pausa no momento." };
+  } else if (hasPlannedDates) {
+    verdict = { tone: "completed", message: "Sua implantação está correndo bem e dentro do prazo previsto." };
+  } else if (data.schedule.status === "active" || data.schedule.status === "in_progress" || data.schedule.status === "accepted") {
+    verdict = { tone: "in_progress", message: "Sua implantação está em andamento. Acompanhe as etapas logo abaixo." };
+  } else {
+    verdict = { tone: "not_started", message: "Seu acompanhamento está pronto. Veja as etapas planejadas abaixo." };
+  }
+
+  return {
+    phases,
+    modules,
+    totalTasks,
+    completedTasks,
+    overdueTasks,
+    attentionTasks,
+    completedModules,
+    delayedCount,
+    forecast,
+    overallPercent,
+    isComplete,
+    verdict,
+  };
+}
+
+function StatusBadge({ state, label }: { state: ProgressState; label?: string }) {
+  const style = FIXED_STATUS[state];
   return (
-    <div className="w-72 rounded-xl border border-border bg-card px-4 py-3 text-card-foreground shadow-md">
-      <Handle type="target" position={Position.Top} className="!h-2 !w-2 !border-background !bg-border" />
-      <div className="flex items-start justify-between gap-2">
-        <div className="line-clamp-2 text-sm font-semibold leading-snug" title={it.title}>{it.title}</div>
-        <span className={`shrink-0 rounded px-2 py-1 text-[10px] ${STATUS_COLORS[it.status]}`}>{STATUS_LABELS[it.status]}</span>
-      </div>
-      <div className="mt-2 space-y-1">
-        {it.scheduled_date && (
-          <div className="text-xs text-muted-foreground">Visita agendada: {format(new Date(it.scheduled_date), "dd/MM/yyyy 'às' HH:mm")}</div>
-        )}
-        {it.planned_date && !it.scheduled_date && (
-          <div className="text-xs text-muted-foreground">Previsto: {format(new Date(it.planned_date), "dd/MM/yyyy")}</div>
-        )}
-        {it.approval_status === "pending" && (
-          <Badge variant="outline" className="gap-1 text-[10px]"><Clock3 className="h-3 w-3" /> Aguardando confirmação</Badge>
-        )}
-        {it.approval_status === "approved" && it.scheduled_date && (
-          <Badge variant="success" className="gap-1 text-[10px]"><CheckCircle2 className="h-3 w-3" /> Data confirmada</Badge>
-        )}
-        {it.approval_status === "rejected" && (
-          <Badge variant="destructive" className="text-[10px]">Data recusada — escolha outra</Badge>
-        )}
-      </div>
-      {canSchedule && (
-        <Button size="sm" className="nodrag mt-2 h-8 w-full gap-1.5 text-xs" onClick={() => data.onSchedule?.(it)}>
-          <CalendarPlus className="h-3.5 w-3.5" /> {label}
-        </Button>
-      )}
+    <span
+      className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-none"
+      style={{ backgroundColor: style.color, color: style.foreground }}
+    >
+      {label ?? style.label}
+    </span>
+  );
+}
+
+function ProgressBar({ percent, state, thick = false }: { percent: number; state: ProgressState; thick?: boolean }) {
+  const safePercent = Math.min(100, Math.max(0, percent));
+  return (
+    <div
+      className={`w-full overflow-hidden rounded-full bg-muted ${thick ? "h-3.5 sm:h-4" : "h-2"}`}
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={safePercent}
+      aria-label={`Progresso: ${safePercent}%`}
+    >
+      <div
+        className="h-full rounded-full transition-[width] duration-500"
+        style={{ width: `${safePercent}%`, backgroundColor: FIXED_STATUS[state].color }}
+      />
     </div>
   );
-};
+}
 
-const publicNodeTypes = { publicSchedule: PublicScheduleNode };
+function MetricCard({
+  icon: Icon,
+  label,
+  value,
+  note,
+  valueBadge,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  note?: string;
+  valueBadge?: { state: ProgressState; label: string };
+}) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <div className="flex items-center gap-2 text-muted-foreground">
+        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <p className="text-xs font-medium leading-4">{label}</p>
+      </div>
+      <div className="mt-3 min-h-8">
+        {valueBadge ? (
+          <StatusBadge state={valueBadge.state} label={valueBadge.label} />
+        ) : (
+          <p className="truncate text-xl font-bold leading-7 text-card-foreground sm:text-2xl" title={value}>{value}</p>
+        )}
+      </div>
+      {note && <p className="mt-1 text-xs leading-4 text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
 
+function phaseAlert(phase: PhaseView) {
+  if (phase.overdueItems > 0) {
+    return phase.overdueItems === 1 ? "1 tarefa atrasada" : `${phase.overdueItems} tarefas atrasadas`;
+  }
+  if (phase.state === "overdue") return "Fase atrasada";
+  if (phase.attentionItems > 0) {
+    return phase.attentionItems === 1 ? "1 tarefa precisa de atenção" : `${phase.attentionItems} tarefas precisam de atenção`;
+  }
+  return null;
+}
+
+function moduleAlert(module: ModuleView) {
+  if (module.overdueItems > 0) {
+    return module.overdueItems === 1 ? "1 tarefa atrasada" : `${module.overdueItems} tarefas atrasadas`;
+  }
+  const overduePhases = module.phases.filter((phase) => phase.state === "overdue").length;
+  if (overduePhases > 0) return overduePhases === 1 ? "1 fase atrasada" : `${overduePhases} fases atrasadas`;
+  if (module.deadlineOverdue || module.state === "overdue") return "Previsão de término ultrapassada";
+  if (module.attentionItems > 0) {
+    return module.attentionItems === 1 ? "1 tarefa precisa de atenção" : `${module.attentionItems} tarefas precisam de atenção`;
+  }
+  return null;
+}
+
+function dateRangeLabel(start: string | null, end: string | null) {
+  const first = formattedDate(start);
+  const last = formattedDate(end);
+  if (!first && !last) return "Datas a definir";
+  if (first && last) return `${first} — ${last}`;
+  if (first) return `Início ${first}`;
+  return `Previsão ${last}`;
+}
+
+function TaskRow({ item, today }: { item: PublicItem; today: string }) {
+  const state = fixedStatusForTask(item, today);
+  const iconColor = FIXED_STATUS[state].color;
+  const Icon = state === "completed" ? CheckCircle2 : state === "in_progress" ? Clock3 : state === "not_started" ? Circle : AlertTriangle;
+  const statusLabel = state === "completed"
+    ? "Concluída"
+    : state === "overdue"
+      ? "Atrasada"
+      : state === "attention"
+        ? "Precisa de atenção"
+        : state === "in_progress"
+          ? "Em andamento"
+          : item.status === "rescheduled"
+            ? "Reprogramada"
+            : "Não iniciada";
+  const dateLabel = item.done_date
+    ? `Concluída em ${formattedDate(item.done_date)}`
+    : item.planned_date
+      ? `Prevista para ${formattedDate(item.planned_date)}`
+      : "Data a definir";
+
+  return (
+    <li className="flex items-start gap-3 py-3 first:pt-4 last:pb-1">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: iconColor }} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="break-words text-sm font-medium leading-5 text-card-foreground">{item.title}</p>
+        <p className="mt-1 text-xs leading-4 text-muted-foreground">{dateLabel}</p>
+      </div>
+      <StatusBadge state={state} label={statusLabel} />
+    </li>
+  );
+}
+
+function PhaseCard({ phase, number, today }: { phase: PhaseView; number: number; today: string }) {
+  const alert = phaseAlert(phase);
+  return (
+    <AccordionItem value={phase.id} className="overflow-hidden rounded-xl border border-border bg-background">
+      <AccordionTrigger className="gap-3 px-3 py-4 text-left hover:no-underline sm:px-4 [&>svg]:h-4 [&>svg]:w-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Fase {String(number).padStart(2, "0")}</p>
+              <h4 className="mt-1 break-words text-sm font-semibold leading-5 text-foreground">{phase.title}</h4>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold tabular-nums text-foreground">{phase.percent}%</span>
+              <StatusBadge state={phase.state} />
+            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <ProgressBar percent={phase.percent} state={phase.state} />
+            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{phase.done}/{phase.total}</span>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{dateRangeLabel(phase.startDate, phase.endDate)}</span>
+            {alert && (
+              <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: FIXED_STATUS[phase.state].color }}>
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />{alert}
+              </span>
+            )}
+          </div>
+        </div>
+      </AccordionTrigger>
+      <AccordionContent className="px-3 pb-4 pt-0 sm:px-4">
+        <ul className="divide-y divide-border border-t border-border" aria-label={`Tarefas da fase ${phase.title}`}>
+          {phase.items.map((item) => <TaskRow key={item.id} item={item} today={today} />)}
+        </ul>
+      </AccordionContent>
+    </AccordionItem>
+  );
+}
+
+function ModuleCard({ module, index, today }: { module: ModuleView; index: number; today: string }) {
+  const alert = moduleAlert(module);
+  return (
+    <AccordionItem value={module.id} className="overflow-hidden rounded-2xl border border-border bg-card">
+      <AccordionTrigger className="gap-3 px-4 py-5 text-left hover:no-underline sm:px-6 sm:py-6 [&>svg]:h-4 [&>svg]:w-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Módulo {String(index + 1).padStart(2, "0")}</p>
+              <h3 className="mt-1 break-words text-lg font-bold leading-6 text-card-foreground sm:text-xl">{module.title}</h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xl font-bold tabular-nums leading-none text-card-foreground">{module.percent}%</span>
+              <StatusBadge state={module.state} />
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center gap-3">
+            <ProgressBar percent={module.percent} state={module.state} />
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{module.done}/{module.total}</span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs leading-4 text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />Início: {formattedDate(module.startDate) ?? "a definir"}</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />Previsão: {formattedDate(module.endDate) ?? "a definir"}</span>
+          </div>
+
+          {alert && (
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold leading-4"
+              style={{ backgroundColor: FIXED_STATUS[module.state].color, color: FIXED_STATUS[module.state].foreground }}>
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{alert}
+            </p>
+          )}
+
+          <p className="mt-3 text-xs font-medium leading-4 text-muted-foreground">Ver detalhes</p>
+        </div>
+      </AccordionTrigger>
+      <AccordionContent className="border-t border-border px-4 pt-4 sm:px-6 sm:pt-5">
+        {module.actualEndDate && module.state === "completed" && (
+          <p className="mb-4 inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <CheckCircle2 className="h-4 w-4" style={{ color: FIXED_STATUS.completed.color }} aria-hidden="true" />
+            Concluído em {formattedDate(module.actualEndDate)}
+          </p>
+        )}
+        {module.phases.length > 0 ? (
+          <Accordion type="multiple" className="space-y-3">
+            {module.phases.map((phase, phaseIndex) => (
+              <PhaseCard key={phase.id} phase={phase} number={phaseIndex + 1} today={today} />
+            ))}
+          </Accordion>
+        ) : (
+          <p className="rounded-xl border border-dashed border-border px-4 py-5 text-sm leading-5 text-muted-foreground">
+            Não há tarefas para acompanhar neste módulo.
+          </p>
+        )}
+      </AccordionContent>
+    </AccordionItem>
+  );
+}
+
+function PublicLoading() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-5 text-foreground">
+      <div className="text-center">
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
+        <p className="mt-3 text-sm text-muted-foreground">Abrindo seu acompanhamento…</p>
+      </div>
+    </div>
+  );
+}
+
+function PublicUnavailable() {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background px-5 text-foreground">
+      <div className="max-w-sm text-center">
+        <img src={logoAsset.url} alt="Use Sistemas" className="mx-auto h-10 w-auto" />
+        <h1 className="mt-6 text-xl font-bold leading-7">Não foi possível abrir este acompanhamento</h1>
+        <p className="mt-2 text-sm leading-5 text-muted-foreground">Confira se o link está correto ou peça um novo link à pessoa que acompanha sua implantação.</p>
+      </div>
+    </div>
+  );
+}
 
 export default function SchedulePublic() {
   const { token } = useParams();
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<PublicScheduleData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [name, setName] = useState("");
-  const [accepting, setAccepting] = useState(false);
-  const [view, setView] = useState<"lista" | "mapa">("lista");
-  const [requestItem, setRequestItem] = useState<any>(null);
-  const [requestDate, setRequestDate] = useState("");
-  const [requestTime, setRequestTime] = useState("09:00");
-  const [requestName, setRequestName] = useState("");
-  const [sending, setSending] = useState(false);
-  const { mapNodes, mapEdges } = useMemo(() => {
-    const nodes: Node<PublicNodeData>[] = [];
-    const edges: Edge[] = [];
-    const phases = (data as any)?.phases ?? [];
-    let x = 40;
-    phases.forEach((p: any, i: number) => {
-      const items = p.items ?? [];
-      const applicable = items.filter((it: any) => it.status !== "not_applicable").length;
-      const done = items.filter((it: any) => it.status === "done").length;
-      const phaseId = `phase-${p.id}`;
-      nodes.push({
-        id: phaseId,
-        type: "publicSchedule",
-        position: { x, y: 30 },
-        draggable: false,
-        data: { kind: "phase", title: p.title, phaseNumber: i + 1, progress: applicable ? Math.round((done / applicable) * 100) : 0 },
-      });
-      if (i > 0) {
-        edges.push({
-          id: `edge-${phases[i - 1].id}-${p.id}`,
-          source: `phase-${phases[i - 1].id}`,
-          target: phaseId,
-          animated: true,
-          style: { stroke: "var(--color-primary)", strokeWidth: 2 },
-        });
-      }
-      items.forEach((it: any, idx: number) => {
-        const itemId = `item-${it.id}`;
-        nodes.push({
-          id: itemId,
-          type: "publicSchedule",
-          position: { x, y: 175 + idx * 210 },
-          draggable: false,
-          data: { kind: "item", title: it.title, item: it, onSchedule: (target: any) => openRequest(target) },
-        });
-        edges.push({
-          id: `edge-${phaseId}-${itemId}`,
-          source: phaseId,
-          sourceHandle: "items",
-          target: itemId,
-          style: { stroke: "var(--color-border)", strokeWidth: 1.5 },
-        });
-      });
-      x += 340;
-    });
-    return { mapNodes: nodes, mapEdges: edges };
-  }, [data]);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [expandedModules, setExpandedModules] = useState<string[]>([]);
 
-  const openRequest = (item: any) => {
-    setRequestItem(item);
-    setRequestDate(item.planned_date ?? "");
-    setRequestTime("09:00");
-  };
-
-  const sendRequest = async () => {
-    if (!requestDate) return toast.error("Escolha uma data");
-    if (!requestName.trim()) return toast.error("Informe seu nome");
-    setSending(true);
-    const { error } = await supabase.rpc("request_schedule_visit" as any, {
-      _token: token,
-      _item_id: requestItem.id,
-      _date: requestDate,
-      _time: requestTime,
-      _name: requestName.trim(),
-    } as any);
-    setSending(false);
-    if (error) return toast.error(error.message);
-    toast.success("Data enviada! Aguarde a confirmação da equipe.");
-    setRequestItem(null);
-    await load();
-  };
-
-  const load = async () => {
-    if (!token) return;
+  useEffect(() => {
+    let active = true;
+    let refreshing = false;
+    setData(null);
     setLoading(true);
-    const { data: res, error } = await supabase.rpc("get_schedule_by_token", { _token: token });
-    if (error) toast.error(error.message);
 
-    const typedRes = res as any;
-    if (typedRes && typedRes.phases) {
-      typedRes.phases.sort((a: any, b: any) => (a.position || 0) - (b.position || 0));
-      typedRes.phases.forEach((p: any) => {
-        if (p.items) {
-          p.items.sort((a: any, b: any) => (a.position || 0) - (b.position || 0));
-        }
-      });
-    }
-    setData(typedRes);
-    setLoading(false);
+    const refresh = async (initial = false) => {
+      if (!token || refreshing) {
+        if (!token && initial) setLoading(false);
+        return;
+      }
+      refreshing = true;
+      if (initial) setLoading(true);
+      try {
+        const { data: response, error } = await supabase.rpc("get_schedule_by_token", { _token: token });
+        if (!active) return;
+        const result = response as unknown as PublicScheduleData | null;
+        if (error || !result?.schedule) return;
+        setData(result);
+      } catch {
+        // Keep an already loaded snapshot if a background refresh briefly fails.
+      } finally {
+        refreshing = false;
+        if (active && initial) setLoading(false);
+      }
+    };
+
+    void refresh(true);
+    const intervalId = window.setInterval(() => { void refresh(); }, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [token]);
+
+  const today = format(new Date(), "yyyy-MM-dd");
+  const dashboard = useMemo(() => data ? dashboardData(data, today) : null, [data, today]);
+
+  if (loading && !data) return <PublicLoading />;
+  if (!data || !dashboard) return <PublicUnavailable />;
+
+  const schedule = data.schedule;
+  const clientName = schedule.kind === "livre"
+    ? (schedule.title || schedule.client_name || "Cronograma")
+    : (schedule.client_name || schedule.title || "Implantação");
+  const actualCompletionDate = maxDate([
+    ...(data.modules ?? []).map((module) => module.actual_end_date),
+    ...dashboard.phases.flatMap((phase) => phase.items.map((item) => item.done_date)),
+  ]);
+  const forecastMetricValue = dashboard.isComplete
+    ? formattedDate(actualCompletionDate) ?? "Concluída"
+    : formattedDate(dashboard.forecast) ?? "A definir";
+  const forecastLabel = dashboard.isComplete
+    ? actualCompletionDate ? `Concluída em ${formattedDate(actualCompletionDate)}` : "Implantação concluída"
+    : formattedDate(dashboard.forecast) ?? "A definir";
+  const overallProgressState: ProgressState = dashboard.isComplete
+    ? "completed"
+    : dashboard.verdict.tone === "completed"
+      ? "in_progress"
+      : dashboard.verdict.tone;
+
+  const filterCounts: Record<Filter, number> = {
+    all: dashboard.modules.length,
+    overdue: dashboard.modules.filter((module) => module.state === "overdue").length,
+    in_progress: dashboard.modules.filter((module) => module.state === "in_progress" || module.state === "attention").length,
+    completed: dashboard.modules.filter((module) => module.state === "completed").length,
   };
+  const visibleModules = dashboard.modules.filter((module) => {
+    if (filter === "all") return true;
+    if (filter === "overdue") return module.state === "overdue";
+    if (filter === "in_progress") return module.state === "in_progress" || module.state === "attention";
+    return module.state === "completed";
+  });
 
-  useEffect(() => { load(); }, [token]);
-
-  const accept = async () => {
-    if (!name.trim()) return toast.error("Informe seu nome");
-    setAccepting(true);
-    const ip = await fetch("https://api.ipify.org?format=json").then((r) => r.json()).then((d) => d.ip).catch(() => null);
-    const { error } = await supabase.rpc("accept_schedule_by_token", { _token: token, _name: name.trim(), _ip: ip });
-    if (error) { toast.error(error.message); setAccepting(false); return; }
-    toast.success("Cronograma aceito!");
-    await load();
-    setAccepting(false);
-  };
-
-  if (loading) return <div className="p-10 text-sm text-muted-foreground">Carregando…</div>;
-  if (!data || !data.schedule) return <div className="p-10 text-sm">Cronograma não encontrado.</div>;
-
-  const { schedule, phases } = data;
-
-  const canSchedule = (it: any) => it.status !== "done" && it.status !== "not_applicable";
-  const scheduleLabel = (it: any) =>
-    it.approval_status === "pending" || it.scheduled_date ? "Trocar data" : "Agendar data";
-
-  const ItemBadges = ({ it }: { it: any }) => (
-    <>
-      {it.approval_status === "pending" && (
-        <Badge variant="outline" className="mt-1 gap-1 text-[10px]">
-          <Clock3 className="h-3 w-3" /> Aguardando confirmação da equipe
-        </Badge>
-      )}
-      {it.approval_status === "approved" && it.scheduled_date && (
-        <Badge variant="success" className="mt-1 gap-1 text-[10px]">
-          <CheckCircle2 className="h-3 w-3" /> Data confirmada
-        </Badge>
-      )}
-      {it.approval_status === "rejected" && (
-        <Badge variant="destructive" className="mt-1 gap-1 text-[10px]">
-          Data recusada — escolha outra
-        </Badge>
-      )}
-    </>
-  );
-
-  const ItemDates = ({ it }: { it: any }) => (
-    <>
-      {it.scheduled_date && (
-        <div className="text-xs text-muted-foreground">
-          Visita agendada: {format(new Date(it.scheduled_date), "dd/MM/yyyy 'às' HH:mm")}
-        </div>
-      )}
-      {it.planned_date && !it.scheduled_date && (
-        <div className="text-xs text-muted-foreground">
-          Previsto: {format(new Date(it.planned_date), "dd/MM/yyyy")}
-        </div>
-      )}
-    </>
-  );
+  const filterOptions: Array<{ value: Filter; label: string }> = [
+    { value: "all", label: "Todos" },
+    { value: "overdue", label: "Atrasados" },
+    { value: "in_progress", label: "Em andamento" },
+    { value: "completed", label: "Concluídos" },
+  ];
 
   return (
-    <div className="min-h-screen bg-background">
-      <SEO title={`Cronograma — ${tituloDoCronograma(schedule)}`}
-        description={`Cronograma para ${tituloDoCronograma(schedule)}.`}
-        path={`/c/${token}`} />
-      <header className="border-b border-border bg-card/40 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center gap-3">
-          <img src={logoAsset.url} alt="Use Sistemas" className="h-7 w-auto" />
-          <span className="font-semibold tracking-tight">TreinaCheck · Cronograma</span>
+    <div className="min-h-screen bg-background text-foreground">
+      <SEO
+        title={`${clientName} — acompanhamento da implantação`}
+        description={`Acompanhe o andamento da implantação de ${clientName}.`}
+        path={`/c/${token}`}
+      />
+
+      <header className="border-b border-border bg-background">
+        <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-5 sm:px-6 sm:py-7 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-4">
+            <img src={logoAsset.url} alt="Use Sistemas" className="h-9 w-auto shrink-0 sm:h-11" />
+            <div className="min-w-0 border-l border-border pl-4">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-muted-foreground">Acompanhamento da implantação</p>
+              <h1 className="mt-1 truncate text-xl font-bold leading-6 text-foreground sm:text-2xl">{clientName}</h1>
+              <p className="mt-1 text-xs leading-4 text-muted-foreground">Início: {formattedDate(schedule.start_date) ?? "a definir"}</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:min-w-[410px]">
+            <div className="rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Última atualização</p>
+              <p className="mt-1 text-xs font-semibold leading-4 text-card-foreground sm:text-sm">{formattedTimestamp(data.last_updated ?? schedule.updated_at)}</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Previsão de conclusão</p>
+              <p className="mt-1 text-xs font-semibold leading-4 text-card-foreground sm:text-sm">{forecastLabel}</p>
+            </div>
+          </div>
         </div>
       </header>
-      <main className="max-w-6xl mx-auto px-4 py-8 space-y-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:space-y-8 sm:px-6 sm:py-8">
+        <section
+          className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:items-center sm:gap-4 sm:px-6 sm:py-5"
+          style={{ backgroundColor: FIXED_STATUS[dashboard.verdict.tone].color, color: FIXED_STATUS[dashboard.verdict.tone].foreground }}
+          aria-live="polite"
+        >
+          {dashboard.verdict.tone === "completed" ? (
+            <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
+          ) : dashboard.verdict.tone === "overdue" || dashboard.verdict.tone === "attention" ? (
+            <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
+          ) : dashboard.verdict.tone === "in_progress" ? (
+            <Clock3 className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
+          ) : (
+            <Circle className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
+          )}
           <div>
-            <h1 className="text-2xl font-semibold">{tituloDoCronograma(schedule)}</h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Início: {format(new Date(schedule.start_date), "d 'de' MMMM 'de' yyyy", { locale: ptBR })}
-              {" · "}{schedule.modality}{" · "}{schedule.cadence}
-            </p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Situação da implantação</p>
+            <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">{dashboard.verdict.message}</p>
           </div>
-          <div className="inline-flex rounded-lg border border-border p-1 self-start">
-            <Button size="sm" variant={view === "lista" ? "default" : "ghost"} className="h-8 gap-1.5 text-xs" onClick={() => setView("lista")}>
-              <List className="h-3.5 w-3.5" /> Lista
-            </Button>
-            <Button size="sm" variant={view === "mapa" ? "default" : "ghost"} className="h-8 gap-1.5 text-xs" onClick={() => setView("mapa")}>
-              <Network className="h-3.5 w-3.5" /> Organograma
-            </Button>
-          </div>
-        </div>
+        </section>
 
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-          Para escolher a data de uma etapa, use o botão <strong>Agendar data</strong> em cada etapa. A equipe Use Sistemas confirma a data em seguida.
-        </div>
-
-        {view === "lista" && phases.map((p: any, i: number) => (
-          <Card key={p.id}>
-            <CardContent className="p-4 space-y-2">
-              <h2 className="font-semibold">{String(i + 1).padStart(2, "0")}. {p.title}</h2>
-              <ul className="space-y-1.5">
-                {p.items.map((it: any) => (
-                  <li key={it.id} className="flex flex-col gap-2 border-b border-border/40 pb-2 text-sm last:border-0 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex flex-1 items-start gap-2">
-                      <span className="text-muted-foreground">›</span>
-                      <div className="min-w-0">
-                        <div>{it.title}</div>
-                        <ItemDates it={it} />
-                        <ItemBadges it={it} />
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2 sm:pl-2">
-                      {canSchedule(it) && (
-                        <Button size="sm" className="h-8 gap-1.5 text-xs" onClick={() => openRequest(it)}>
-                          <CalendarPlus className="h-3.5 w-3.5" />
-                          {scheduleLabel(it)}
-                        </Button>
-                      )}
-                      <span className={`text-[10px] px-2 py-1 rounded shrink-0 ${STATUS_COLORS[it.status]}`}>
-                        {STATUS_LABELS[it.status]}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        ))}
-
-        {view === "mapa" && (
-          <div className="-mx-4 sm:mx-0">
-            <div className="h-[72vh] min-h-[420px] overflow-hidden border-y border-border bg-card/30 sm:rounded-xl sm:border">
-              <ReactFlow
-                nodes={mapNodes}
-                edges={mapEdges}
-                nodeTypes={publicNodeTypes}
-                defaultViewport={{ x: 16, y: 18, zoom: 0.8 }}
-                minZoom={0.2}
-                maxZoom={1.4}
-                nodesDraggable={false}
-                nodesConnectable={false}
-                panOnScroll
-                zoomOnDoubleClick={false}
-                proOptions={{ hideAttribution: true }}
-              >
-                <Background color="var(--color-border)" gap={24} size={1} />
-                <Controls showInteractive={false} />
-                <MiniMap
-                  className="!hidden !border !border-border !bg-card sm:!block"
-                  nodeColor={(n) => (n.data?.kind === "phase" ? "var(--color-primary)" : "var(--color-muted)")}
-                  maskColor="color-mix(in oklch, var(--color-background) 72%, transparent)"
-                  pannable
-                  zoomable
-                />
-              </ReactFlow>
+        <section aria-labelledby="progress-title" className="grid gap-4 lg:grid-cols-[1.05fr_1.95fr]">
+          <div className="rounded-2xl border border-border bg-card p-5 sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p id="progress-title" className="text-sm font-semibold text-muted-foreground">Progresso geral</p>
+              <StatusBadge
+                state={overallProgressState}
+                label={dashboard.isComplete ? "Concluída" : dashboard.verdict.tone === "completed" ? "No prazo" : FIXED_STATUS[dashboard.verdict.tone].label}
+              />
             </div>
-            <p className="px-4 pt-2 text-[11px] text-muted-foreground sm:px-0">
-              Arraste para navegar, use a rolagem para mover e os controles para aproximar ou afastar.
+            <div className="mt-4 flex items-end gap-3">
+              <p className="text-6xl font-bold leading-none tracking-tight text-card-foreground sm:text-7xl">{dashboard.overallPercent}<span className="text-4xl sm:text-5xl">%</span></p>
+              <p className="pb-1 text-sm leading-5 text-muted-foreground">da implantação<br className="hidden sm:block" /> concluída</p>
+            </div>
+            <div className="mt-5">
+              <ProgressBar percent={dashboard.overallPercent} state={overallProgressState} thick />
+            </div>
+            <p className="mt-3 text-sm leading-5 text-muted-foreground">
+              <strong className="font-semibold text-card-foreground">{dashboard.completedTasks} de {dashboard.totalTasks}</strong> tarefas concluídas
             </p>
           </div>
-        )}
 
-        {schedule.observations && (
-          <Card>
-            <CardContent className="p-4">
-              <h3 className="font-semibold mb-2">Observações</h3>
-              <pre className="whitespace-pre-wrap font-sans text-sm text-muted-foreground">{schedule.observations}</pre>
-            </CardContent>
-          </Card>
-        )}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <MetricCard
+              icon={Layers}
+              label="Módulos concluídos"
+              value={`${dashboard.completedModules} de ${dashboard.modules.length}`}
+              note="módulos finalizados"
+            />
+            <MetricCard
+              icon={ListChecks}
+              label="Tarefas concluídas"
+              value={`${dashboard.completedTasks} de ${dashboard.totalTasks}`}
+              note="tarefas finalizadas"
+            />
+            <MetricCard
+              icon={CalendarDays}
+              label="Previsão de conclusão"
+              value={forecastMetricValue}
+              note={dashboard.isComplete ? "implantação concluída" : "data estimada de entrega"}
+            />
+            <MetricCard
+              icon={AlertTriangle}
+              label="Itens em atraso"
+              value={dashboard.delayedCount === 0 ? "" : String(dashboard.delayedCount)}
+              note={dashboard.delayedCount === 0 ? "nenhuma etapa passou da data prevista" : "tarefas, fases ou previsões vencidas"}
+              valueBadge={dashboard.delayedCount === 0
+                ? { state: "completed", label: "Nenhum atraso" }
+                : { state: "overdue", label: `${dashboard.delayedCount} ${dashboard.delayedCount === 1 ? "item" : "itens"}` }}
+            />
+          </div>
+        </section>
 
-        <Card>
-          <CardContent className="p-4 space-y-3">
-            {schedule.accepted_at ? (
-              <div className="text-emerald-600 dark:text-emerald-300 text-sm">
-                ✓ Cronograma aceito por <strong>{schedule.accepted_by}</strong> em{" "}
-                {format(new Date(schedule.accepted_at), "dd/MM/yyyy HH:mm")}
-              </div>
-            ) : (
-              <>
-                <h3 className="font-semibold">Aceite do cronograma</h3>
-                <p className="text-sm text-muted-foreground">Confirme o recebimento e aceite as etapas planejadas.</p>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Input placeholder="Seu nome completo" value={name} onChange={(e) => setName(e.target.value)} />
-                  <Button onClick={accept} disabled={accepting}>
-                    {accepting ? "Confirmando…" : "Aceitar cronograma"}
-                  </Button>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
+        <section aria-labelledby="modules-heading" className="space-y-4 sm:space-y-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-muted-foreground">Acompanhe cada parte</p>
+              <h2 id="modules-heading" className="mt-1 text-2xl font-bold leading-8 text-foreground">Progresso por módulo</h2>
+              <p className="mt-1 text-sm leading-5 text-muted-foreground">Toque em um módulo para ver suas fases e tarefas.</p>
+            </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar módulos">
+              {filterOptions.map((option) => {
+                const selected = filter === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setFilter(option.value)}
+                    className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold leading-4 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${selected ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}
+                  >
+                    {option.label}
+                    <span className={`tabular-nums ${selected ? "opacity-80" : "opacity-70"}`}>{filterCounts[option.value]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {visibleModules.length > 0 ? (
+            <Accordion
+              type="multiple"
+              value={expandedModules}
+              onValueChange={(values) => setExpandedModules(values)}
+              className="space-y-4"
+            >
+              {visibleModules.map((module, index) => (
+                <ModuleCard key={module.id} module={module} index={index} today={today} />
+              ))}
+            </Accordion>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-border bg-card px-5 py-10 text-center">
+              <Layers className="mx-auto h-7 w-7 text-muted-foreground" aria-hidden="true" />
+              <p className="mt-3 text-sm font-semibold text-card-foreground">
+                {dashboard.modules.length === 0 ? "Ainda não há etapas para mostrar." : "Nenhum módulo encontrado neste filtro."}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                {dashboard.modules.length === 0 ? "As etapas aparecerão aqui quando forem adicionadas ao plano." : "Escolha outro filtro para ver os demais módulos."}
+              </p>
+            </div>
+          )}
+        </section>
+
+        <footer className="flex flex-col gap-2 border-t border-border pt-4 text-xs leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p className="inline-flex items-center gap-2"><RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Esta página é atualizada automaticamente conforme as tarefas avançam.</p>
+          <p>Atualização automática a cada minuto · Somente leitura</p>
+        </footer>
       </main>
-
-      <Dialog open={Boolean(requestItem)} onOpenChange={(open) => !open && setRequestItem(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Agendar visita</DialogTitle>
-            <DialogDescription>{requestItem?.title}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="req-date">Data</Label>
-                <Input id="req-date" type="date" value={requestDate} onChange={(e) => setRequestDate(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="req-time">Horário</Label>
-                <Input id="req-time" type="time" value={requestTime} onChange={(e) => setRequestTime(e.target.value)} />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="req-name">Seu nome</Label>
-              <Input id="req-name" placeholder="Quem está solicitando" value={requestName} onChange={(e) => setRequestName(e.target.value)} />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              A data fica registrada como solicitação e passa por confirmação da equipe Use Sistemas.
-            </p>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRequestItem(null)}>Cancelar</Button>
-            <Button onClick={sendRequest} disabled={sending}>{sending ? "Enviando…" : "Enviar data"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
