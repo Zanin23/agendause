@@ -353,6 +353,7 @@ export type Database = {
           cadence: Database["public"]["Enums"]["schedule_cadence"]
           client_email: string | null
           client_name: string
+          client_observation: string | null
           created_at: string
           id: string
           is_default: boolean
@@ -379,6 +380,7 @@ export type Database = {
           title?: string | null
           client_email?: string | null
           client_name: string
+          client_observation?: string | null
           created_at?: string
           id?: string
           modality?: Database["public"]["Enums"]["schedule_modality"]
@@ -405,6 +407,7 @@ export type Database = {
           title?: string | null
           client_email?: string | null
           client_name?: string
+          client_observation?: string | null
           created_at?: string
           id?: string
           modality?: Database["public"]["Enums"]["schedule_modality"]
@@ -704,6 +707,7 @@ export type Database = {
           created_at: string
           description: string | null
           done_date: string | null
+          delay_reason: string | null
           id: string
           notes: string | null
           phase_id: string
@@ -720,6 +724,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           done_date?: string | null
+          delay_reason?: string | null
           id?: string
           notes?: string | null
           phase_id: string
@@ -736,6 +741,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           done_date?: string | null
+          delay_reason?: string | null
           id?: string
           notes?: string | null
           phase_id?: string
@@ -1939,6 +1945,7 @@ export type Database = {
         | "blocked"
         | "rescheduled"
         | "not_applicable"
+        | "overdue"
       schedule_modality: "presencial" | "remoto" | "hibrido"
     }
     CompositeTypes: {
@@ -2076,6 +2083,7 @@ export const Constants = {
         "blocked",
         "rescheduled",
         "not_applicable",
+        "overdue",
       ],
       schedule_modality: ["presencial", "remoto", "hibrido"],
     },

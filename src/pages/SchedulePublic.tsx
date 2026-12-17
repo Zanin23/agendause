@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Circle,
   Clock3,
+  Flag,
   Layers,
   ListChecks,
   Loader2,
@@ -31,6 +32,7 @@ type PublicItem = {
   planned_date: string | null;
   done_date: string | null;
   status: string;
+  delay_reason?: string | null;
 };
 
 type PublicPhase = {
@@ -53,6 +55,7 @@ type PublicModule = {
 type PublicScheduleData = {
   schedule: {
     client_name: string | null;
+    client_observation?: string | null;
     kind?: string | null;
     title?: string | null;
     subject?: string | null;
@@ -105,14 +108,6 @@ const FIXED_STATUS: Record<ProgressState, { label: string; color: string; foregr
   attention: { label: "Atenção", color: "#D97706", foreground: "#1C1917" },
 };
 
-const fixedStatusForTask = (item: PublicItem, today: string): ProgressState => {
-  if (item.status === "done") return "completed";
-  if (item.planned_date && item.planned_date < today) return "overdue";
-  if (item.status === "blocked") return "attention";
-  if (item.status === "in_progress") return "in_progress";
-  return "not_started";
-};
-
 const dateOnly = (value?: string | null) => {
   if (!value) return null;
   const date = parseISO(value.length === 10 ? `${value}T12:00:00` : value);
@@ -141,7 +136,17 @@ const maxDate = (values: Array<string | null | undefined>) => {
 
 const isApplicable = (item: PublicItem) => item.status !== "not_applicable";
 const isLate = (item: PublicItem, today: string) =>
-  isApplicable(item) && item.status !== "done" && Boolean(item.planned_date && item.planned_date < today);
+  isApplicable(item) && item.status !== "done" && (
+    item.status === "overdue" || Boolean(item.planned_date && item.planned_date < today)
+  );
+
+const fixedStatusForTask = (item: PublicItem, today: string): ProgressState => {
+  if (item.status === "done") return "completed";
+  if (isLate(item, today)) return "overdue";
+  if (item.status === "blocked") return "attention";
+  if (item.status === "in_progress") return "in_progress";
+  return "not_started";
+};
 
 function phaseView(phase: PublicPhase, today: string): PhaseView {
   const items = (phase.items ?? []).filter(isApplicable).sort((a, b) => a.position - b.position);
@@ -456,7 +461,7 @@ function TaskRow({ item, today }: { item: PublicItem; today: string }) {
   const statusLabel = state === "completed"
     ? "Concluída"
     : state === "overdue"
-      ? "Atrasada"
+      ? "Atrasado"
       : state === "attention"
         ? "Precisa de atenção"
         : state === "in_progress"
@@ -469,12 +474,20 @@ function TaskRow({ item, today }: { item: PublicItem; today: string }) {
     : item.planned_date
       ? `Prevista para ${formattedDate(item.planned_date)}`
       : "Data a definir";
+  const delayReason = state === "overdue" && item.delay_reason?.trim()
+    ? item.delay_reason.trim()
+    : null;
 
   return (
     <li className="flex items-start gap-3 py-3 first:pt-4 last:pb-1">
       <Icon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: iconColor }} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium leading-5 text-card-foreground">{item.title}</p>
+        {delayReason && (
+          <p className="mt-2 inline-block max-w-full break-words rounded-md bg-[#DC2626] px-2.5 py-1.5 text-sm leading-5 text-white">
+            <span className="font-semibold">Motivo do atraso:</span> {delayReason}
+          </p>
+        )}
         <p className="mt-1 text-xs leading-4 text-muted-foreground">{dateLabel}</p>
       </div>
       <StatusBadge state={state} label={statusLabel} />
@@ -555,7 +568,6 @@ function ModuleCard({ module, index, today }: { module: ModuleView; index: numbe
             </p>
           )}
 
-          <p className="mt-3 text-xs font-medium leading-4 text-muted-foreground">Ver detalhes</p>
         </div>
       </AccordionTrigger>
       <AccordionContent className="border-t border-border px-4 pt-4 sm:px-6 sm:pt-5">
@@ -666,9 +678,13 @@ export default function SchedulePublic() {
     ...(data.modules ?? []).map((module) => module.actual_end_date),
     ...dashboard.phases.flatMap((phase) => phase.items.map((item) => item.done_date)),
   ]);
-  const forecastMetricValue = dashboard.isComplete
-    ? formattedDate(actualCompletionDate) ?? "Concluída"
-    : formattedDate(dashboard.forecast) ?? "A definir";
+  const currentPhase = dashboard.phases.find((phase) =>
+    phase.items.some((item) => item.status === "in_progress"),
+  ) ?? dashboard.phases.find((phase) => phase.total > 0 && phase.done < phase.total);
+  const currentPhaseValue = currentPhase?.title ?? (dashboard.isComplete ? "Concluída" : "A definir");
+  const currentPhaseNote = currentPhase
+    ? `${currentPhase.done} de ${currentPhase.total} tarefas concluídas`
+    : dashboard.isComplete ? "implantação finalizada" : "nenhuma fase em andamento";
   const forecastLabel = dashboard.isComplete
     ? actualCompletionDate ? `Concluída em ${formattedDate(actualCompletionDate)}` : "Implantação concluída"
     : formattedDate(dashboard.forecast) ?? "A definir";
@@ -677,6 +693,12 @@ export default function SchedulePublic() {
     : dashboard.verdict.tone === "completed"
       ? "in_progress"
       : dashboard.verdict.tone;
+  const overdueTaskCount = dashboard.overdueTasks.length;
+  const bannerTone: ProgressState = overdueTaskCount > 0 ? "overdue" : "completed";
+  const bannerMessage = overdueTaskCount > 0
+    ? `Atenção: ${overdueTaskCount} ${overdueTaskCount === 1 ? "tarefa atrasada" : "tarefas atrasadas"}.`
+    : "Sua implantação está correndo bem e dentro do prazo previsto.";
+  const clientObservation = schedule.client_observation?.trim();
 
   const filterCounts: Record<Filter, number> = {
     all: dashboard.modules.length,
@@ -731,22 +753,29 @@ export default function SchedulePublic() {
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:space-y-8 sm:px-6 sm:py-8">
         <section
-          className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:items-center sm:gap-4 sm:px-6 sm:py-5"
-          style={{ backgroundColor: FIXED_STATUS[dashboard.verdict.tone].color, color: FIXED_STATUS[dashboard.verdict.tone].foreground }}
+          className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:gap-4 sm:px-6 sm:py-5"
+          style={{ backgroundColor: FIXED_STATUS[bannerTone].color, color: FIXED_STATUS[bannerTone].foreground }}
           aria-live="polite"
         >
-          {dashboard.verdict.tone === "completed" ? (
-            <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
-          ) : dashboard.verdict.tone === "overdue" || dashboard.verdict.tone === "attention" ? (
-            <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
-          ) : dashboard.verdict.tone === "in_progress" ? (
-            <Clock3 className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
+          {overdueTaskCount > 0 ? (
+            <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
           ) : (
-            <Circle className="mt-0.5 h-6 w-6 shrink-0 sm:mt-0" aria-hidden="true" />
+            <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
           )}
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Situação da implantação</p>
-            <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">{dashboard.verdict.message}</p>
+            <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">{bannerMessage}</p>
+            {overdueTaskCount > 0 && (
+              <p className="mt-2 text-sm font-medium leading-5">
+                Verifique as tarefas marcadas abaixo para entender o porquê.
+              </p>
+            )}
+            {clientObservation && (
+              <div className="mt-3 border-t border-current/30 pt-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em]">Observação geral</p>
+                <p className="mt-1 whitespace-pre-line break-words text-sm leading-5">{clientObservation}</p>
+              </div>
+            )}
           </div>
         </section>
 
@@ -785,10 +814,10 @@ export default function SchedulePublic() {
               note="tarefas finalizadas"
             />
             <MetricCard
-              icon={CalendarDays}
-              label="Previsão de conclusão"
-              value={forecastMetricValue}
-              note={dashboard.isComplete ? "implantação concluída" : "data estimada de entrega"}
+              icon={Flag}
+              label="Fase atual"
+              value={currentPhaseValue}
+              note={currentPhaseNote}
             />
             <MetricCard
               icon={AlertTriangle}

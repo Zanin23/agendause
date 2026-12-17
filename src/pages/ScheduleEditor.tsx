@@ -7,7 +7,7 @@ import {
   ArrowUp, ArrowDown, Plus, Trash2, Copy, Printer, Link2, Download, Save,
   ChevronDown, ChevronRight, CheckCircle2, Circle, Clock, Ban, CalendarClock, Settings2,
   CalendarDays, Flag, Unlink, Handshake, FileText, Network, ListPlus, ClipboardPaste, X,
-  CalendarOff
+  CalendarOff, AlertTriangle
 } from "lucide-react";
 import { toast } from "sonner";
 import { PhaseReorderDialog } from "@/components/PhaseReorderDialog";
@@ -53,7 +53,7 @@ import {
 type Item = {
   id: string; phase_id: string; position: number; title: string;
   description: string | null; planned_date: string | null; done_date: string | null;
-  status: string; assignee: string | null; notes: string | null;
+  status: string; assignee: string | null; notes: string | null; delay_reason: string | null;
   training_id: string | null;
 };
 type Phase = { id: string; schedule_id: string; position: number; title: string; description: string | null; items: Item[] };
@@ -63,7 +63,7 @@ type Schedule = {
   cadence: string; modality: string; use_team: string[]; status: string;
   workspace_id?: string | null;
   paused_at?: string | null; pause_reason?: string | null;
-  observations: string | null; public_token: string | null; accepted_at: string | null; accepted_by: string | null;
+  observations: string | null; client_observation: string | null; public_token: string | null; accepted_at: string | null; accepted_by: string | null;
   is_default?: boolean | null; delay_reason: string | null;
 };
 type TrainingLite = {
@@ -88,6 +88,7 @@ export default function ScheduleEditor() {
   const [loading, setLoading] = useState(true);
   const [activePhaseId, setActivePhaseId] = useState<string | null>(null);
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+  const [pendingOverdueStatus, setPendingOverdueStatus] = useState<Record<string, boolean>>({});
   const [showSettings, setShowSettings] = useState(false);
   const [trainings, setTrainings] = useState<TrainingLite[]>([]);
   const [tab, setTab] = useState<"cronograma" | "levantamento" | "comercial" | "modulos">("cronograma");
@@ -390,8 +391,21 @@ export default function ScheduleEditor() {
     // se a mudança foi na data prevista (e disparar o remapeamento das posteriores).
     const faseDoItem = phases.find((p) => p.id === phaseId);
     const itemAntigo = faseDoItem?.items.find((i) => i.id === itemId);
+    const nextStatus = patch.status ?? itemAntigo?.status;
+    const nextDelayReason = patch.delay_reason !== undefined ? patch.delay_reason : itemAntigo?.delay_reason;
+    if (nextStatus === "overdue" && !nextDelayReason?.trim()) {
+      toast.error("Informe o motivo do atraso antes de salvar esta tarefa como atrasada.");
+      return;
+    }
     const plannedMudou =
       patch.planned_date !== undefined && patch.planned_date !== (itemAntigo?.planned_date ?? null);
+    if (patch.status !== undefined) {
+      setPendingOverdueStatus((current) => {
+        const next = { ...current };
+        delete next[itemId];
+        return next;
+      });
+    }
 
     setPhases((prev) => prev.map((p) => p.id === phaseId
       ? { ...p, items: p.items.map((i) => i.id === itemId ? { ...i, ...patch } : i) }
@@ -444,6 +458,41 @@ export default function ScheduleEditor() {
         await load();
       }
     }
+  };
+
+  const changeItemStatus = (phase: Phase, item: Item, status: string) => {
+    if (status === "overdue" && !item.delay_reason?.trim()) {
+      setPendingOverdueStatus((current) => ({ ...current, [item.id]: true }));
+      toast.error("Preencha o motivo do atraso. A tarefa ainda não foi salva como atrasada.");
+      return;
+    }
+
+    setPendingOverdueStatus((current) => {
+      const next = { ...current };
+      delete next[item.id];
+      return next;
+    });
+    void updateItem(phase.id, item.id, {
+      status,
+      done_date: status === "done"
+        ? item.done_date || format(new Date(), "yyyy-MM-dd")
+        : status === "overdue"
+          ? null
+          : item.done_date,
+    });
+  };
+
+  const changeItemNotes = (phase: Phase, item: Item, value: string) => {
+    void updateItem(phase.id, item.id, { notes: value || null });
+  };
+
+  const changeItemDelayReason = (phase: Phase, item: Item, value: string) => {
+    const delay_reason = value || null;
+    if (pendingOverdueStatus[item.id] && value.trim()) {
+      void updateItem(phase.id, item.id, { delay_reason, status: "overdue", done_date: null });
+      return;
+    }
+    void updateItem(phase.id, item.id, { delay_reason });
   };
 
   /* --- Módulos (denominação acima das fases) --- */
@@ -855,7 +904,7 @@ export default function ScheduleEditor() {
                   updateSchedule({ use_team: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })} />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
-                <label className="text-xs uppercase tracking-wider text-muted-foreground">Observações</label>
+                <label className="text-xs uppercase tracking-wider text-muted-foreground">{livre ? "Descrição do cronograma" : "Observações internas da equipe"}</label>
                 <Textarea rows={4} value={schedule.observations || ""}
                   onChange={(e) => updateSchedule({ observations: e.target.value })} />
               </div>
@@ -1115,6 +1164,7 @@ export default function ScheduleEditor() {
                         const open = expandedItems[item.id];
                         const StatusIcon =
                           item.status === "done" ? CheckCircle2 :
+                          item.status === "overdue" ? AlertTriangle :
                           item.status === "in_progress" ? Clock :
                           item.status === "blocked" ? Ban :
                           item.status === "rescheduled" ? CalendarClock :
@@ -1141,7 +1191,7 @@ export default function ScheduleEditor() {
                                 className="shrink-0 p-1 rounded hover:bg-muted mt-0.5 sm:mt-0"
                                 title="Marcar concluído"
                               >
-                                <StatusIcon className={`h-5 w-5 ${item.status === "done" ? "text-primary" : "text-muted-foreground"}`} />
+                                <StatusIcon className={`h-5 w-5 ${item.status === "overdue" ? "text-[#DC2626]" : item.status === "done" ? "text-primary" : "text-muted-foreground"}`} />
                               </button>
                               <button
                                 onClick={() => setExpandedItems((s) => ({ ...s, [item.id]: !s[item.id] }))}
@@ -1207,9 +1257,12 @@ export default function ScheduleEditor() {
                                   </div>
                                   <div className="space-y-1">
                                     <label className="text-[10px] uppercase text-muted-foreground">Status</label>
-                                    <select value={item.status} onChange={(e) => updateItem(phase.id, item.id, { status: e.target.value, done_date: e.target.value === "done" ? (item.done_date || format(new Date(), "yyyy-MM-dd")) : item.done_date })}
+                                    <select
+                                      value={pendingOverdueStatus[item.id] ? "overdue" : item.status}
+                                      onChange={(e) => changeItemStatus(phase, item, e.target.value)}
                                       disabled={!canEdit}
-                                      className="w-full h-10 rounded-md border border-input bg-background px-2 text-sm">
+                                      className="w-full h-10 rounded-md border border-input bg-background px-2 text-sm"
+                                    >
                                       {Object.entries(STATUS_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                                     </select>
                                   </div>
@@ -1218,9 +1271,43 @@ export default function ScheduleEditor() {
                                     <Input value={item.assignee || ""} onChange={(e) => updateItem(phase.id, item.id, { assignee: e.target.value || null })} disabled={!canEdit} />
                                   </div>
                                 </div>
-                                <Textarea placeholder="Observações…" value={item.notes || ""} rows={2}
-                                  disabled={!canEdit}
-                                  onChange={(e) => updateItem(phase.id, item.id, { notes: e.target.value || null })} />
+                                <div className="space-y-1.5">
+                                  <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Observações</label>
+                                  <Textarea
+                                    placeholder="Observação interna opcional da tarefa…"
+                                    value={item.notes || ""}
+                                    rows={2}
+                                    disabled={!canEdit}
+                                    onChange={(e) => changeItemNotes(phase, item, e.target.value)}
+                                  />
+                                </div>
+                                {(item.status === "overdue" || pendingOverdueStatus[item.id]) && (
+                                  <div className="space-y-1.5 rounded-md border border-[#DC2626]/30 bg-[#DC2626]/5 p-3">
+                                    <label htmlFor={`delay-reason-${item.id}`} className="inline-flex rounded-full bg-[#DC2626] px-2.5 py-1 text-xs font-semibold text-white">
+                                      Motivo do atraso · obrigatório
+                                    </label>
+                                    <Textarea
+                                      id={`delay-reason-${item.id}`}
+                                      placeholder="Explique brevemente o motivo do atraso…"
+                                      value={item.delay_reason || ""}
+                                      rows={2}
+                                      disabled={!canEdit}
+                                      aria-required="true"
+                                      aria-invalid={Boolean(pendingOverdueStatus[item.id] && !item.delay_reason?.trim())}
+                                      onChange={(e) => changeItemDelayReason(phase, item, e.target.value)}
+                                    />
+                                    {pendingOverdueStatus[item.id] && !item.delay_reason?.trim() && (
+                                      <p className="inline-flex rounded bg-[#DC2626] px-2 py-1 text-xs font-medium text-white" role="alert">
+                                        Informe o motivo para salvar esta tarefa como atrasada.
+                                      </p>
+                                    )}
+                                    {item.status === "overdue" && !item.delay_reason?.trim() && (
+                                      <p className="inline-flex rounded bg-[#DC2626] px-2 py-1 text-xs font-medium text-white" role="alert">
+                                        Esta tarefa precisa de um motivo de atraso.
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
 
                                 {/* Visita vinculada */}
                                 <div className="rounded-md border border-dashed border-border p-3 space-y-2">
@@ -1319,6 +1406,7 @@ export default function ScheduleEditor() {
             phases={phases}
             canEdit={canEdit}
             scheduleDelayReason={schedule?.delay_reason || null}
+            clientObservation={schedule?.client_observation || null}
             onUpdateSchedule={updateSchedule}
             onAdd={addModule}
             onUpdate={updateModule}
@@ -1462,6 +1550,7 @@ function ModulesPanel({
   phases,
   canEdit,
   scheduleDelayReason,
+  clientObservation,
   onUpdateSchedule,
   onAdd,
   onUpdate,
@@ -1473,6 +1562,7 @@ function ModulesPanel({
   phases: Phase[];
   canEdit: boolean;
   scheduleDelayReason: string | null;
+  clientObservation: string | null;
   onUpdateSchedule: (patch: Partial<Schedule>) => void;
   onAdd: () => void;
   onUpdate: (id: string, patch: Partial<Module>) => void;
@@ -1482,15 +1572,34 @@ function ModulesPanel({
 }) {
   return (
     <div className="space-y-4">
+      <Card>
+        <CardContent className="space-y-2 p-4">
+          <div>
+            <label htmlFor="client-observation" className="text-sm font-semibold text-foreground">Observação geral da implantação</label>
+            <p className="mt-1 text-xs leading-5 text-muted-foreground">
+              Esta mensagem aparece para o cliente no link de acompanhamento. Campo opcional.
+            </p>
+          </div>
+          <Textarea
+            id="client-observation"
+            rows={3}
+            value={clientObservation || ""}
+            onChange={(e) => onUpdateSchedule({ client_observation: e.target.value || null })}
+            disabled={!canEdit}
+            placeholder="Ex.: Implantação correndo bem; estamos na reta final do estoque."
+          />
+        </CardContent>
+      </Card>
+
       <Card className="border-amber-500/30 bg-amber-500/5">
         <CardContent className="p-4 space-y-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Motivo de atraso geral do cronograma</label>
+          <label className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Motivo interno de atraso geral</label>
           <Textarea
             rows={2}
             value={scheduleDelayReason || ""}
             onChange={(e) => onUpdateSchedule({ delay_reason: e.target.value || null })}
             disabled={!canEdit}
-            placeholder="Se a implantação estiver atrasada no geral, explique o motivo para aparecer no relatório."
+            placeholder="Anotação interna para a equipe sobre o atraso geral."
           />
         </CardContent>
       </Card>
