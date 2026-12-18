@@ -1949,6 +1949,7 @@ export type Database = {
         | "rescheduled"
         | "not_applicable"
         | "overdue"
+        | "overdue"
       schedule_modality: "presencial" | "remoto" | "hibrido"
     }
     CompositeTypes: {
