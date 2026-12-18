@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, PenLine, Loader2 } from "lucide-react";
+import { X, PenLine, Loader2, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,6 +23,8 @@ type Props = {
   onSuccess?: () => void;
   /** Quando false, esconde os campos de nome/e-mail (ex.: aceite já tem o nome). */
   requireIdentity?: boolean;
+  /** Aviso em destaque (ex.: assinar módulo inteiro inclui etapas pendentes). */
+  warning?: string;
 };
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
@@ -41,6 +43,7 @@ export function SignatureDialog({
   onConfirm,
   onSuccess,
   requireIdentity = true,
+  warning,
 }: Props) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -124,6 +127,12 @@ export function SignatureDialog({
         </div>
 
         <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+          {warning && (
+            <div className="flex items-start gap-2 rounded-lg border border-[#D97706]/40 bg-[#D97706]/10 px-3 py-2.5 text-sm text-[#7C2D12]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#D97706]" aria-hidden="true" />
+              <p className="leading-5">{warning}</p>
+            </div>
+          )}
           {requireIdentity && (
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">

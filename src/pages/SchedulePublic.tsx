@@ -14,6 +14,7 @@ import {
   ListChecks,
   Loader2,
   RefreshCw,
+  Printer,
   FileSignature,
   Stamp,
   Ban,
@@ -72,6 +73,14 @@ type PublicModule = {
   cancelled_by?: string | null;
 };
 
+type ReceiptSignature = {
+  id: string;
+  signer_name: string | null;
+  signer_email: string | null;
+  signed_at: string | null;
+  signature: string | null;
+};
+
 type PublicScheduleData = {
   schedule: {
     client_name: string | null;
@@ -86,6 +95,7 @@ type PublicScheduleData = {
     accepted_by?: string | null;
   };
   last_updated?: string | null;
+  receipt_signatures?: ReceiptSignature[];
   phases?: PublicPhase[];
   modules?: PublicModule[];
 };
@@ -163,6 +173,16 @@ const minDate = (values: Array<string | null | undefined>) => {
 const maxDate = (values: Array<string | null | undefined>) => {
   const dates = values.filter((value): value is string => Boolean(value)).sort();
   return dates[dates.length - 1] ?? null;
+};
+
+// Início da semana corrente (segunda-feira, meia-noite local) — usado para a
+// obrigatoriedade semanal de confirmação de recebimento do cronograma.
+const startOfWeekMonday = (date: Date): Date => {
+  const base = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = base.getDay(); // 0=Dom … 6=Sáb
+  const diff = day === 0 ? -6 : 1 - day; // volta para segunda-feira
+  base.setDate(base.getDate() + diff);
+  return base;
 };
 
 const isApplicable = (item: PublicItem) => item.status !== "not_applicable";
@@ -502,7 +522,7 @@ type SignTarget =
   | { kind: "receipt" }
   | { kind: "item"; id: string }
   | { kind: "module"; id: string }
-  | { kind: "phase"; ids: string[] }
+  | { kind: "phase"; ids: string[]; phaseId: string }
   | { kind: "cancel-item"; id: string }
   | { kind: "cancel-module"; id: string };
 
@@ -839,6 +859,189 @@ function PublicUnavailable() {
   );
 }
 
+function ReceiptPanel({
+  signatures,
+  signedThisWeek,
+  clientName,
+  scheduleTitle,
+  startDate,
+  onSign,
+  onPrint,
+}: {
+  signatures: ReceiptSignature[];
+  signedThisWeek: boolean;
+  clientName: string;
+  scheduleTitle?: string | null;
+  startDate?: string | null;
+  onSign: () => void;
+  onPrint: () => void;
+}) {
+  if (!signedThisWeek) {
+    return (
+      <section
+        className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:gap-4 sm:px-6 sm:py-5"
+        style={{ backgroundColor: "#2563EB", color: "#FFFFFF" }}
+        aria-live="polite"
+      >
+        <FileSignature className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Recebimento do cronograma</p>
+          <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">
+            Confirme o recebimento do cronograma para acompanhar a implantação.
+          </p>
+          <p className="mt-2 text-sm font-medium leading-5">
+            O recebimento deve ser confirmado uma vez por semana. Várias pessoas podem assinar — basta que uma confirme.
+          </p>
+          <button
+            type="button"
+            onClick={onSign}
+            className="mt-3 inline-flex items-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-[#2563EB] transition-colors hover:bg-white/90"
+          >
+            <FileSignature className="h-4 w-4" /> Receber cronograma
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const last = signatures[0];
+  return (
+    <section className="rounded-2xl border border-border bg-card px-4 py-4 sm:px-6" aria-live="polite">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          <CheckCircle2 className="h-5 w-5 shrink-0" style={{ color: "#16A34A" }} aria-hidden="true" />
+          <span className="font-medium text-card-foreground">
+            Recebimento confirmado{last?.signer_name ? ` por ${last.signer_name}` : ""}
+            {last?.signed_at ? ` em ${formattedDate(last.signed_at)}` : ""}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onSign}
+            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium leading-4 text-muted-foreground transition-colors hover:text-[#2563EB]"
+          >
+            <FileSignature className="h-3.5 w-3.5" aria-hidden="true" /> Adicionar assinatura
+          </button>
+          <button
+            type="button"
+            onClick={onPrint}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs font-semibold leading-4 text-foreground transition-colors hover:bg-muted"
+          >
+            <Printer className="h-3.5 w-3.5" aria-hidden="true" /> Imprimir comprovante
+          </button>
+        </div>
+      </div>
+      {signatures.length > 1 && (
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
+          {signatures.map((s) => (
+            <li key={s.id} className="inline-flex items-center gap-1.5">
+              <CheckCircle2 className="h-3.5 w-3.5" style={{ color: "#16A34A" }} aria-hidden="true" />
+              {s.signer_name ?? "Pessoa"} assinou{s.signed_at ? ` em ${formattedDate(s.signed_at)}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ReceiptDocument({
+  signatures,
+  clientName,
+  scheduleTitle,
+  startDate,
+}: {
+  signatures: ReceiptSignature[];
+  clientName: string;
+  scheduleTitle?: string | null;
+  startDate?: string | null;
+}) {
+  return (
+    <div className="print-receipt" style={{ display: "none" }}>
+      <style>{`
+        @media print {
+          .screen-only { display: none !important; }
+          .print-receipt { display: block !important; }
+          html, body { background: #fff !important; }
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .receipt-doc { box-shadow: none !important; margin: 0 !important; max-width: none !important; }
+        }
+      `}</style>
+      <article className="receipt-doc mx-auto max-w-3xl bg-white p-8 text-neutral-900" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
+        <header className="flex items-start justify-between gap-4 border-b-2 border-neutral-900 pb-5">
+          <img src={logoAsset.url} alt="Use Sistemas" className="h-12 w-auto object-contain" />
+          <div className="text-right text-[10px] uppercase tracking-[0.2em] text-neutral-500">
+            <p>Comprovante de recebimento</p>
+            <p className="mt-1">Cronograma de implantação</p>
+          </div>
+        </header>
+
+        <h1 className="mt-6 text-center text-2xl font-bold uppercase leading-tight">Recebimento do cronograma</h1>
+        <p className="mt-2 text-center text-sm italic text-neutral-600">registro eletrônico de assinatura de recebimento</p>
+
+        <section className="mt-6">
+          <dl className="grid gap-x-8 gap-y-3 border-y border-neutral-300 py-4 sm:grid-cols-2">
+            <ReceiptField label="Cliente" value={clientName} />
+            <ReceiptField label="Cronograma" value={scheduleTitle || clientName} />
+            <ReceiptField label="Início" value={formattedDate(startDate) ?? "a definir"} />
+            <ReceiptField label="Emitido em" value={formattedTimestamp(new Date().toISOString())} />
+          </dl>
+        </section>
+
+        <p className="mt-6 text-justify text-[14px] leading-relaxed">
+          Declaro que recebi e estou ciente do cronograma de acompanhamento da implantação acima.
+          O presente comprovante registra a assinatura eletrônica de recebimento, conforme acesso ao
+          relatório público da Use Sistemas.
+        </p>
+
+        <section className="mt-6">
+          <h2 className="border-b border-neutral-300 pb-2 text-base font-bold">Assinaturas de recebimento</h2>
+          <ul className="mt-4 space-y-6">
+            {signatures.map((s, index) => (
+              <li key={s.id} className="grid gap-4 sm:grid-cols-2 sm:items-end">
+                <div className="min-w-0">
+                  <div className="flex min-h-24 items-end justify-center border-b border-neutral-700 pb-1">
+                    {s.signature && (
+                      <img
+                        src={s.signature}
+                        alt={`Assinatura de ${s.signer_name ?? "pessoa autorizada"}`}
+                        className="max-h-24 max-w-full object-contain"
+                      />
+                    )}
+                  </div>
+                  <p className="mt-1 break-words text-center text-sm font-semibold">{s.signer_name ?? "Pessoa autorizada"}</p>
+                  <p className="break-words text-center text-[11px] text-neutral-500">
+                    {s.signer_email || "Assinatura registrada eletronicamente"}
+                  </p>
+                </div>
+                <div className="text-center text-[11px] text-neutral-600 sm:text-right">
+                  <p className="font-semibold text-neutral-800">Assinatura nº {index + 1}</p>
+                  <p>{s.signed_at ? formattedTimestamp(s.signed_at) : ""}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <p className="mt-8 border-t border-neutral-300 pt-4 text-[10px] uppercase tracking-[0.16em] text-neutral-500">
+          Este comprovante pode ser assinado por mais de uma pessoa. Cada assinatura representa um momento de
+          confirmação de recebimento; para registrar uma nova confirmação, o processo de assinatura deve ser refeito.
+        </p>
+      </article>
+    </div>
+  );
+}
+
+function ReceiptField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[9px] uppercase tracking-[0.16em] text-neutral-500">{label}</dt>
+      <dd className="mt-1 break-words text-[13px] font-semibold leading-snug sm:text-[14px]">{value}</dd>
+    </div>
+  );
+}
+
 export default function SchedulePublic() {
   const { token } = useParams();
   const [data, setData] = useState<PublicScheduleData | null>(null);
@@ -875,6 +1078,18 @@ export default function SchedulePublic() {
 
   const today = format(new Date(), "yyyy-MM-dd");
   const dashboard = useMemo(() => (data ? dashboardData(data, today) : null), [data, today]);
+
+  // Histórico de assinaturas de recebimento (mais recentes primeiro) e controle
+  // de obrigatoriedade semanal: basta 1 assinatura na semana corrente.
+  const receiptSignatures = useMemo(() => {
+    const list = data?.receipt_signatures ?? [];
+    return [...list].sort((a, b) => String(b.signed_at ?? "").localeCompare(String(a.signed_at ?? "")));
+  }, [data]);
+
+  const weekStart = useMemo(() => startOfWeekMonday(new Date()), []);
+  const signedThisWeek = receiptSignatures.some(
+    (s) => s.signed_at != null && parseISO(s.signed_at) >= weekStart,
+  );
 
   const handleConfirm = async (input: SignatureInput): Promise<boolean> => {
     if (!token || !dialog) return false;
@@ -933,7 +1148,7 @@ export default function SchedulePublic() {
   const openSignPhase = (phase: PhaseView) => {
     const ids = phase.items.filter(isPendingSignature).map((i) => i.id);
     if (ids.length === 0) return;
-    setDialog({ kind: "phase", ids });
+    setDialog({ kind: "phase", ids, phaseId: phase.id });
   };
 
   const dialogConfig = (() => {
@@ -942,10 +1157,30 @@ export default function SchedulePublic() {
         return { title: "Receber cronograma", description: "Confirme o recebimento deste cronograma de acompanhamento.", confirmLabel: "Confirmo o recebimento" };
       case "item":
         return { title: "Assinar conclusão da etapa", description: "Ao assinar, a etapa é validada como concluída.", confirmLabel: "Assinar etapa" };
-      case "module":
-        return { title: "Assinar conclusão do módulo", description: "Ao assinar, o módulo é validado como concluído.", confirmLabel: "Assinar módulo" };
-      case "phase":
-        return { title: "Assinar etapa", description: "Ao assinar, todas as etapas pendentes desta fase são validadas.", confirmLabel: "Assinar etapa" };
+      case "module": {
+        const target = dashboard?.modules.find((m) => m.id === dialog.id);
+        const pending = Boolean(target && target.total > target.done);
+        return {
+          title: "Assinar conclusão do módulo",
+          description: "Ao assinar, o módulo é validado como concluído.",
+          confirmLabel: "Assinar módulo",
+          warning: pending
+            ? "Ao assinar o módulo inteiro, você confirma a finalização de TODAS as etapas dele — inclusive as que ainda estão em andamento ou pendentes. Se quiser assinar apenas uma etapa específica, selecione-a dentro da fase e assine individualmente."
+            : undefined,
+        };
+      }
+      case "phase": {
+        const target = dashboard?.phases.find((p) => p.id === dialog.phaseId);
+        const pending = Boolean(target && target.total > target.done);
+        return {
+          title: "Assinar etapa",
+          description: "Ao assinar, todas as etapas pendentes desta fase são validadas.",
+          confirmLabel: "Assinar etapa",
+          warning: pending
+            ? "Ao assinar a fase inteira, você confirma de uma vez a finalização de todas as etapas pendentes dela. Se quiser assinar apenas uma etapa específica, selecione-a e assine individualmente."
+            : undefined,
+        };
+      }
       case "cancel-item":
         return { title: "Cancelar etapa", description: "O cancelamento será registrado com sua assinatura.", confirmLabel: "Confirmar cancelamento", requireIdentity: true };
       case "cancel-module":
@@ -1010,8 +1245,6 @@ export default function SchedulePublic() {
     { value: "completed", label: "Concluídos" },
   ];
 
-  const accepted = Boolean(schedule.accepted_at);
-
   return (
     <div className="min-h-screen bg-background text-foreground">
       <SEO
@@ -1020,6 +1253,7 @@ export default function SchedulePublic() {
         path={`/c/${token}`}
       />
 
+      <div className="screen-only">
       <header className="border-b border-border bg-background">
         <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-5 sm:px-6 sm:py-7 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-4">
@@ -1044,34 +1278,15 @@ export default function SchedulePublic() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:space-y-8 sm:px-6 sm:py-8">
-        {!accepted && (
-          <section
-            className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:gap-4 sm:px-6 sm:py-5"
-            style={{ backgroundColor: "#2563EB", color: "#FFFFFF" }}
-            aria-live="polite"
-          >
-            <FileSignature className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Recebimento do cronograma</p>
-              <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">
-                Confirme o recebimento para começarmos o acompanhamento.
-              </p>
-              <button
-                type="button"
-                onClick={() => setDialog({ kind: "receipt" })}
-                className="mt-3 inline-flex items-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-[#2563EB] transition-colors hover:bg-white/90"
-              >
-                <FileSignature className="h-4 w-4" /> Receber cronograma
-              </button>
-            </div>
-          </section>
-        )}
-        {accepted && schedule.accepted_by && (
-          <p className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground">
-            <CheckCircle2 className="h-4 w-4" style={{ color: "#16A34A" }} aria-hidden="true" />
-            Cronograma recebido por {schedule.accepted_by}{schedule.accepted_at ? ` em ${formattedDate(schedule.accepted_at)}` : ""}
-          </p>
-        )}
+        <ReceiptPanel
+          signatures={receiptSignatures}
+          signedThisWeek={signedThisWeek}
+          clientName={clientName}
+          scheduleTitle={schedule.title ?? schedule.client_name ?? undefined}
+          startDate={schedule.start_date}
+          onSign={() => setDialog({ kind: "receipt" })}
+          onPrint={() => window.print()}
+        />
 
         {pendingCount > 0 && (
           <section
@@ -1236,12 +1451,23 @@ export default function SchedulePublic() {
           <p>Atualização automática a cada minuto · Assinatura disponível no link</p>
         </footer>
       </main>
+      </div>
+
+      {receiptSignatures.length > 0 && (
+        <ReceiptDocument
+          signatures={receiptSignatures}
+          clientName={clientName}
+          scheduleTitle={schedule.title ?? schedule.client_name ?? undefined}
+          startDate={schedule.start_date}
+        />
+      )}
 
       <SignatureDialog
         open={dialog !== null}
         onOpenChange={(open) => { if (!open) setDialog(null); }}
         title={dialogConfig.title}
         description={dialogConfig.description}
+        warning={dialogConfig.warning}
         confirmLabel={dialogConfig.confirmLabel}
         onConfirm={handleConfirm}
         onSuccess={() => { /* reload já é feito dentro de handleConfirm */ }}
