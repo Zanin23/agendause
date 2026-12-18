@@ -708,7 +708,6 @@ export type Database = {
           delay_reason: string | null
           description: string | null
           done_date: string | null
-          delay_reason: string | null
           id: string
           notes: string | null
           phase_id: string
@@ -719,6 +718,10 @@ export type Database = {
           training_id: string | null
           updated_at: string
           workspace_id: string
+          validated_at: string | null
+          validated_by: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
         }
         Insert: {
           assignee?: string | null
@@ -726,7 +729,6 @@ export type Database = {
           delay_reason?: string | null
           description?: string | null
           done_date?: string | null
-          delay_reason?: string | null
           id?: string
           notes?: string | null
           phase_id: string
@@ -737,6 +739,10 @@ export type Database = {
           training_id?: string | null
           updated_at?: string
           workspace_id: string
+          validated_at?: string | null
+          validated_by?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
         }
         Update: {
           assignee?: string | null
@@ -744,7 +750,6 @@ export type Database = {
           delay_reason?: string | null
           description?: string | null
           done_date?: string | null
-          delay_reason?: string | null
           id?: string
           notes?: string | null
           phase_id?: string
@@ -755,6 +760,10 @@ export type Database = {
           training_id?: string | null
           updated_at?: string
           workspace_id?: string
+          validated_at?: string | null
+          validated_by?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
         }
         Relationships: [
           {
@@ -780,6 +789,48 @@ export type Database = {
           },
         ]
       }
+      schedule_signatures: {
+        Row: {
+          id: string
+          schedule_id: string
+          workspace_id: string | null
+          kind: string
+          ref_id: string | null
+          signer_name: string
+          signer_email: string | null
+          signature: string
+          signed_at: string
+          ip: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          schedule_id: string
+          workspace_id?: string | null
+          kind: string
+          ref_id?: string | null
+          signer_name: string
+          signer_email?: string | null
+          signature: string
+          signed_at?: string
+          ip?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          schedule_id?: string
+          workspace_id?: string | null
+          kind?: string
+          ref_id?: string | null
+          signer_name?: string
+          signer_email?: string | null
+          signature?: string
+          signed_at?: string
+          ip?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      },
       schedule_phases: {
         Row: {
           created_at: string
@@ -841,6 +892,10 @@ export type Database = {
           schedule_id: string
           title: string
           updated_at: string
+          validated_at: string | null
+          validated_by: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
         }
         Insert: {
           created_at?: string
@@ -854,6 +909,10 @@ export type Database = {
           schedule_id: string
           title: string
           updated_at?: string
+          validated_at?: string | null
+          validated_by?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
         }
         Update: {
           created_at?: string
@@ -867,6 +926,10 @@ export type Database = {
           schedule_id?: string
           title?: string
           updated_at?: string
+          validated_at?: string | null
+          validated_by?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
         }
         Relationships: [
           {
@@ -1949,7 +2012,7 @@ export type Database = {
         | "rescheduled"
         | "not_applicable"
         | "overdue"
-        | "overdue"
+        | "validated"
       schedule_modality: "presencial" | "remoto" | "hibrido"
     }
     CompositeTypes: {
@@ -2088,6 +2151,7 @@ export const Constants = {
         "rescheduled",
         "not_applicable",
         "overdue",
+        "validated",
       ],
       schedule_modality: ["presencial", "remoto", "hibrido"],
     },
