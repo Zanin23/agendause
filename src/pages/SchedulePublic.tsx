@@ -19,6 +19,7 @@ import {
   Stamp,
   Ban,
   BadgeCheck,
+  X,
 } from "lucide-react";
 import {
   Accordion,
@@ -26,6 +27,7 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
 import { SEO } from "@/components/SEO";
 import logoAsset from "@/assets/logo-use-sistemas.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
@@ -912,62 +914,44 @@ function ReceiptPanel({
   if (!signedThisWeek) {
     return (
       <section
-        className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:gap-4 sm:px-6 sm:py-5"
-        style={{ backgroundColor: "#2563EB", color: "#FFFFFF" }}
+        className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#2563EB]/25 bg-[#2563EB]/[0.06] px-4 py-3.5 sm:px-5"
         aria-live="polite"
       >
-        <FileSignature className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Recebimento do cronograma</p>
-          <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">
-            Confirme o recebimento do cronograma para acompanhar a implantação.
+        <FileSignature className="h-5 w-5 shrink-0 text-[#2563EB]" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium leading-5 text-card-foreground">
+            Confirme o recebimento semanal do cronograma
           </p>
-          <p className="mt-2 text-sm font-medium leading-5">
-            O recebimento deve ser confirmado uma vez por semana. Várias pessoas podem assinar — basta que uma confirme.
+          <p className="text-xs leading-4 text-muted-foreground">
+            O recebimento deve ser confirmado uma vez por semana. Várias pessoas podem assinar.
           </p>
-          <button
-            type="button"
-            onClick={onSign}
-            className="mt-3 inline-flex items-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-[#2563EB] transition-colors hover:bg-white/90"
-          >
-            <FileSignature className="h-4 w-4" /> Receber cronograma
-          </button>
         </div>
+        <button
+          type="button"
+          onClick={onSign}
+          className="inline-flex shrink-0 items-center gap-2 rounded-md bg-[#2563EB] px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+        >
+          <FileSignature className="h-4 w-4" /> Receber cronograma
+        </button>
       </section>
     );
   }
 
   const last = signatures[0];
   return (
-    <section className="rounded-2xl border border-border bg-card px-4 py-4 sm:px-6" aria-live="polite">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2 text-sm">
-          <CheckCircle2 className="h-5 w-5 shrink-0" style={{ color: "#16A34A" }} aria-hidden="true" />
-          <span className="font-medium text-card-foreground">
-            Recebimento confirmado{last?.signer_name ? ` por ${last.signer_name}` : ""}
-            {last?.signed_at ? ` em ${formattedDate(last.signed_at)}` : ""}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onSign}
-            className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium leading-4 text-muted-foreground transition-colors hover:text-[#2563EB]"
-          >
-            <FileSignature className="h-3.5 w-3.5" aria-hidden="true" /> Adicionar assinatura
-          </button>
-        </div>
-      </div>
-      {signatures.length > 1 && (
-        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
-          {signatures.map((s) => (
-            <li key={s.id} className="inline-flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5" style={{ color: "#16A34A" }} aria-hidden="true" />
-              {s.signer_name ?? "Pessoa"} assinou{s.signed_at ? ` em ${formattedDate(s.signed_at)}` : ""}
-            </li>
-          ))}
-        </ul>
-      )}
+    <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm" aria-live="polite">
+      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16A34A]" aria-hidden="true" />
+      <span className="font-medium text-card-foreground">
+        Recebimento confirmado{last?.signer_name ? ` por ${last.signer_name}` : ""}
+        {last?.signed_at ? ` em ${formattedDate(last.signed_at)}` : ""}
+      </span>
+      <button
+        type="button"
+        onClick={onSign}
+        className="ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-[#2563EB]"
+      >
+        <FileSignature className="h-3.5 w-3.5" aria-hidden="true" /> Adicionar assinatura
+      </button>
     </section>
   );
 }
@@ -977,13 +961,15 @@ function SignaturesTab({
   clientName,
   scheduleTitle,
   startDate,
-  onPrint,
+  onOpen,
+  onPrintAll,
 }: {
   signatures: ScheduleSignature[];
   clientName: string;
   scheduleTitle?: string | null;
   startDate?: string | null;
-  onPrint: () => void;
+  onOpen: (signature: ScheduleSignature) => void;
+  onPrintAll: () => void;
 }) {
   const counts = {
     receipt: signatures.filter((s) => s.kind === "receipt").length,
@@ -1006,45 +992,52 @@ function SignaturesTab({
   }
 
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-muted-foreground">Validação do cronograma</p>
-          <h2 className="mt-1 text-xl font-bold leading-7 text-card-foreground">
-            {signatures.length} {signatures.length === 1 ? "assinatura registrada" : "assinaturas registradas"}
-          </h2>
-          <p className="mt-1 text-sm leading-5 text-muted-foreground">
-            Recebimentos: {counts.receipt} · Etapas validadas: {counts.item} · Módulos validados: {counts.module} · Cancelamentos: {counts.cancellation}
+          <h2 className="text-lg font-bold leading-7 text-card-foreground">Assinaturas</h2>
+          <p className="text-xs leading-4 text-muted-foreground">
+            {counts.receipt} recebimentos · {counts.item} etapas · {counts.module} módulos · {counts.cancellation} cancelamentos
           </p>
         </div>
         <button
           type="button"
-          onClick={onPrint}
-          className="inline-flex shrink-0 items-center gap-2 rounded-md bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1D4ED8]"
+          onClick={onPrintAll}
+          className="inline-flex shrink-0 items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
         >
-          <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir todas as assinaturas
+          <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir todas
         </button>
       </div>
 
       <ul className="grid gap-3 sm:grid-cols-2">
         {signatures.map((s) => (
-          <li key={s.id} className="flex gap-3 rounded-2xl border border-border bg-card p-4">
-            <div className="flex h-20 w-32 shrink-0 items-end justify-center overflow-hidden rounded-lg border border-border bg-white px-2 pb-1">
-              {s.signature ? (
-                <img src={s.signature} alt={`Assinatura de ${s.signer_name ?? "pessoa autorizada"}`} className="max-h-16 max-w-full object-contain" />
-              ) : (
-                <span className="pb-2 text-[10px] text-muted-foreground">Sem imagem</span>
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                {signatureKindLabel(s.kind)}
-              </span>
-              <p className="mt-1.5 break-words text-sm font-semibold leading-5 text-card-foreground">{s.ref_label ?? "Cronograma"}</p>
-              <p className="mt-1 break-words text-xs leading-4 text-muted-foreground">{s.signer_name ?? "Pessoa autorizada"}</p>
-              {s.signer_email && <p className="break-words text-xs leading-4 text-muted-foreground">{s.signer_email}</p>}
-              <p className="mt-1 text-xs leading-4 text-muted-foreground">{s.signed_at ? formattedTimestamp(s.signed_at) : ""}</p>
-            </div>
+          <li key={s.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(s)}
+              className="group flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-[#2563EB]/40"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {signatureKindLabel(s.kind)}
+                </span>
+                <span className="text-[11px] text-muted-foreground">{s.signed_at ? formattedDate(s.signed_at) : ""}</span>
+              </div>
+              <div className="flex h-20 items-end justify-center rounded-lg border border-dashed border-border bg-[#FBFBF9] px-3 pb-2">
+                {s.signature ? (
+                  <img src={s.signature} alt={`Assinatura de ${s.signer_name ?? "pessoa autorizada"}`} className="max-h-16 max-w-full object-contain" />
+                ) : (
+                  <span className="pb-1 text-[11px] text-muted-foreground">Sem imagem</span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Referente a</p>
+                <p className="truncate text-sm font-semibold leading-5 text-card-foreground" title={s.ref_label ?? "Cronograma"}>{s.ref_label ?? "Cronograma"}</p>
+                <p className="mt-1 truncate text-xs leading-4 text-muted-foreground">
+                  {s.signer_name ?? "Pessoa autorizada"}{s.signer_email ? ` · ${s.signer_email}` : ""}
+                </p>
+              </div>
+            </button>
           </li>
         ))}
       </ul>
@@ -1064,18 +1057,7 @@ function SignaturesDocument({
   startDate?: string | null;
 }) {
   return (
-    <div className="print-signatures" style={{ display: "none" }}>
-      <style>{`
-        @page { size: A4 portrait; margin: 12mm; }
-        @media print {
-          .screen-only { display: none !important; }
-          .print-signatures { display: block !important; }
-          html, body { background: #fff !important; }
-          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-          .sig-doc { box-shadow: none !important; margin: 0 !important; max-width: none !important; }
-          .sig-card { break-inside: avoid; page-break-inside: avoid; }
-        }
-      `}</style>
+    <div className="print-area">
       <article className="sig-doc mx-auto max-w-[210mm] bg-white p-0 text-neutral-900" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
         <header className="flex items-start justify-between gap-4 border-b-2 border-neutral-900 pb-4">
           <img src={logoAsset.url} alt="Use Sistemas" className="h-12 w-auto object-contain" />
@@ -1117,6 +1099,144 @@ function SignaturesDocument({
   );
 }
 
+function SingleSignatureDocument({
+  signature,
+  clientName,
+  scheduleTitle,
+  startDate,
+}: {
+  signature: ScheduleSignature;
+  clientName: string;
+  scheduleTitle?: string | null;
+  startDate?: string | null;
+}) {
+  return (
+    <div className="print-area">
+      <article className="sig-doc mx-auto max-w-[210mm] bg-white p-0 text-neutral-900" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
+        <header className="flex items-start justify-between gap-4 border-b-2 border-neutral-900 pb-4">
+          <img src={logoAsset.url} alt="Use Sistemas" className="h-12 w-auto object-contain" />
+          <div className="text-right text-[10px] uppercase tracking-[0.2em] text-neutral-500">
+            <p>Comprovante de assinatura</p>
+            <p className="mt-1">Cronograma de implantação</p>
+          </div>
+        </header>
+
+        <h1 className="mt-5 text-center text-xl font-bold uppercase leading-tight">Assinatura — {signatureKindLabel(signature.kind)}</h1>
+        <p className="mt-1 text-center text-xs italic text-neutral-600">{signature.ref_label ?? "Cronograma"}</p>
+
+        <section className="mt-5">
+          <dl className="grid gap-x-8 gap-y-2 border-y border-neutral-300 py-3 sm:grid-cols-2">
+            <SigField label="Cliente" value={clientName} />
+            <SigField label="Cronograma" value={scheduleTitle || clientName} />
+            <SigField label="Início" value={formattedDate(startDate) ?? "a definir"} />
+            <SigField label="Referente a" value={signature.ref_label ?? "Cronograma"} />
+            <SigField label="Tipo" value={signatureKindLabel(signature.kind)} />
+            <SigField label="Emitido em" value={formattedTimestamp(new Date().toISOString())} />
+          </dl>
+        </section>
+
+        <div className="mt-5 rounded border border-neutral-300 p-4">
+          <div className="flex min-h-40 items-end justify-center">
+            {signature.signature ? (
+              <img src={signature.signature} alt={`Assinatura de ${signature.signer_name ?? "pessoa autorizada"}`} className="max-h-36 max-w-full object-contain" />
+            ) : (
+              <span className="pb-2 text-sm text-neutral-500">Sem imagem registrada</span>
+            )}
+          </div>
+          <p className="mt-2 border-t border-neutral-700 pt-1 text-center text-xs text-neutral-600">
+            Assinado por {signature.signer_name ?? "pessoa autorizada"}{signature.signer_email ? ` (${signature.signer_email})` : ""}
+            {signature.signed_at ? ` em ${formattedTimestamp(signature.signed_at)}` : ""}
+          </p>
+        </div>
+      </article>
+    </div>
+  );
+}
+
+function SignatureDetailModal({
+  signature,
+  clientName,
+  scheduleTitle,
+  startDate,
+  onClose,
+  onPrint,
+}: {
+  signature: ScheduleSignature;
+  clientName: string;
+  scheduleTitle?: string | null;
+  startDate?: string | null;
+  onClose: () => void;
+  onPrint: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+    >
+      <div
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-card text-card-foreground shadow-2xl sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+          <div className="min-w-0">
+            <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {signatureKindLabel(signature.kind)}
+            </span>
+            <h2 className="mt-1 truncate text-base font-semibold" title={signature.ref_label ?? "Cronograma"}>{signature.ref_label ?? "Cronograma"}</h2>
+          </div>
+          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">
+            <X className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          <div className="rounded-xl border border-border bg-[#FBFBF9] p-4">
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Assinatura</p>
+            <div className="mt-2 flex min-h-32 items-end justify-center">
+              {signature.signature ? (
+                <img src={signature.signature} alt={`Assinatura de ${signature.signer_name ?? "pessoa autorizada"}`} className="max-h-32 max-w-full object-contain" />
+              ) : (
+                <span className="text-sm text-muted-foreground">Sem imagem registrada</span>
+              )}
+            </div>
+            <p className="mt-2 border-t border-neutral-700 pt-1 text-center text-xs text-neutral-600">
+              Assinado por {signature.signer_name ?? "pessoa autorizada"}
+            </p>
+          </div>
+
+          <dl className="mt-4 space-y-2.5 text-sm">
+            <div>
+              <dt className="text-xs text-muted-foreground">Sobre o que é</dt>
+              <dd className="font-medium">{signature.ref_label ?? "Cronograma"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Tipo de assinatura</dt>
+              <dd className="font-medium">{signatureKindLabel(signature.kind)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Assinado por</dt>
+              <dd className="font-medium">{signature.signer_name ?? "—"}{signature.signer_email ? ` (${signature.signer_email})` : ""}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Data e hora</dt>
+              <dd className="font-medium">{signature.signed_at ? formattedTimestamp(signature.signed_at) : "—"}</dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
+          <Button type="button" variant="ghost" onClick={onClose}>Fechar</Button>
+          <Button type="button" onClick={onPrint}>
+            <Printer className="h-4 w-4" /> Imprimir esta assinatura
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SigField({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
@@ -1134,6 +1254,19 @@ export default function SchedulePublic() {
   const [expandedModules, setExpandedModules] = useState<string[]>([]);
   const [dialog, setDialog] = useState<SignTarget | null>(null);
   const [tab, setTab] = useState<"overview" | "signatures">("overview");
+  const [detailSignature, setDetailSignature] = useState<ScheduleSignature | null>(null);
+  const [printMode, setPrintMode] = useState<"none" | "all" | "single">("none");
+
+  const triggerPrint = (mode: "all" | "single") => setPrintMode(mode);
+
+  useEffect(() => {
+    if (printMode === "none") return;
+    const t = window.setTimeout(() => {
+      window.print();
+      setPrintMode("none");
+    }, 80);
+    return () => window.clearTimeout(t);
+  }, [printMode]);
 
   const reload = useCallback(async () => {
     if (!token) return;
@@ -1338,6 +1471,18 @@ export default function SchedulePublic() {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <style>{`
+        .print-area { display: none; }
+        @page { size: A4 portrait; margin: 12mm; }
+        @media print {
+          .screen-only { display: none !important; }
+          .print-area { display: block !important; }
+          html, body { background: #fff !important; }
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .sig-doc { box-shadow: none !important; margin: 0 !important; max-width: none !important; }
+          .sig-card { break-inside: avoid; page-break-inside: avoid; }
+        }
+      `}</style>
       <SEO
         title={`${clientName} — acompanhamento da implantação`}
         description={`Acompanhe o andamento da implantação de ${clientName}.`}
@@ -1551,7 +1696,8 @@ export default function SchedulePublic() {
             clientName={clientName}
             scheduleTitle={schedule.title ?? schedule.client_name ?? undefined}
             startDate={schedule.start_date}
-            onPrint={() => window.print()}
+            onOpen={setDetailSignature}
+            onPrintAll={() => triggerPrint("all")}
           />
         )}
 
@@ -1562,12 +1708,30 @@ export default function SchedulePublic() {
       </main>
       </div>
 
-      {allSignatures.length > 0 && (
+      {printMode === "all" && (
         <SignaturesDocument
           signatures={allSignatures}
           clientName={clientName}
           scheduleTitle={schedule.title ?? schedule.client_name ?? undefined}
           startDate={schedule.start_date}
+        />
+      )}
+      {printMode === "single" && detailSignature && (
+        <SingleSignatureDocument
+          signature={detailSignature}
+          clientName={clientName}
+          scheduleTitle={schedule.title ?? schedule.client_name ?? undefined}
+          startDate={schedule.start_date}
+        />
+      )}
+      {detailSignature && (
+        <SignatureDetailModal
+          signature={detailSignature}
+          clientName={clientName}
+          scheduleTitle={schedule.title ?? schedule.client_name ?? undefined}
+          startDate={schedule.start_date}
+          onClose={() => setDetailSignature(null)}
+          onPrint={() => triggerPrint("single")}
         />
       )}
 
