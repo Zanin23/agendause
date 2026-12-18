@@ -705,6 +705,7 @@ export type Database = {
         Row: {
           assignee: string | null
           created_at: string
+          delay_reason: string | null
           description: string | null
           done_date: string | null
           delay_reason: string | null
@@ -722,6 +723,7 @@ export type Database = {
         Insert: {
           assignee?: string | null
           created_at?: string
+          delay_reason?: string | null
           description?: string | null
           done_date?: string | null
           delay_reason?: string | null
@@ -739,6 +741,7 @@ export type Database = {
         Update: {
           assignee?: string | null
           created_at?: string
+          delay_reason?: string | null
           description?: string | null
           done_date?: string | null
           delay_reason?: string | null
