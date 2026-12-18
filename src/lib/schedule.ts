@@ -107,6 +107,7 @@ export const STATUS_LABELS: Record<string, string> = {
   blocked: "Bloqueado",
   rescheduled: "Reagendado",
   not_applicable: "Não aplicável",
+  validated: "Validado",
 };
 
 export const STATUS_COLORS: Record<string, string> = {
@@ -117,6 +118,7 @@ export const STATUS_COLORS: Record<string, string> = {
   blocked: "bg-red-500/15 text-red-600 dark:text-red-300",
   rescheduled: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
   not_applicable: "bg-muted text-muted-foreground",
+  validated: "bg-[#16A34A] text-white",
 };
 
 export function cadenceStepDays(cadence: string) {

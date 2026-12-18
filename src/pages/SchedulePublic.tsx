@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useCallback, useState } from "react";
 import { useParams } from "react-router-dom";
 import { format, isValid, parseISO } from "date-fns";
 import type { LucideIcon } from "lucide-react";
@@ -14,6 +14,10 @@ import {
   ListChecks,
   Loader2,
   RefreshCw,
+  FileSignature,
+  Stamp,
+  Ban,
+  BadgeCheck,
 } from "lucide-react";
 import {
   Accordion,
@@ -24,6 +28,7 @@ import {
 import { SEO } from "@/components/SEO";
 import logoAsset from "@/assets/logo-use-sistemas.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
+import { SignatureDialog, type SignatureInput } from "@/components/SignatureDialog";
 
 type PublicItem = {
   id: string;
@@ -33,6 +38,15 @@ type PublicItem = {
   done_date: string | null;
   status: string;
   delay_reason?: string | null;
+  description?: string | null;
+  notes?: string | null;
+  assignee?: string | null;
+  scheduled_date?: string | null;
+  approval_status?: string | null;
+  validated_at?: string | null;
+  validated_by?: string | null;
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
 };
 
 type PublicPhase = {
@@ -50,6 +64,12 @@ type PublicModule = {
   planned_end_date: string | null;
   actual_end_date: string | null;
   phase_ids: string[];
+  description?: string | null;
+  delay_reason?: string | null;
+  validated_at?: string | null;
+  validated_by?: string | null;
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
 };
 
 type PublicScheduleData = {
@@ -62,13 +82,15 @@ type PublicScheduleData = {
     status?: string | null;
     start_date?: string | null;
     updated_at?: string | null;
+    accepted_at?: string | null;
+    accepted_by?: string | null;
   };
   last_updated?: string | null;
   phases?: PublicPhase[];
   modules?: PublicModule[];
 };
 
-type ProgressState = "completed" | "in_progress" | "not_started" | "overdue" | "attention";
+type ProgressState = "completed" | "in_progress" | "not_started" | "overdue" | "attention" | "validated";
 type Filter = "all" | "overdue" | "in_progress" | "completed";
 
 type PhaseView = PublicPhase & {
@@ -98,15 +120,24 @@ type ModuleView = {
   attentionItems: number;
   deadlineOverdue: boolean;
   state: ProgressState;
+  validated_at?: string | null;
+  validated_by?: string | null;
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
 };
 
+// Cores semânticas fixas (independentes do tema), conforme definição do produto.
 const FIXED_STATUS: Record<ProgressState, { label: string; color: string; foreground: string }> = {
   completed: { label: "Concluído", color: "#16A34A", foreground: "#022C15" },
   in_progress: { label: "Em andamento", color: "#2563EB", foreground: "#FFFFFF" },
   not_started: { label: "Não iniciado", color: "#64748B", foreground: "#FFFFFF" },
   overdue: { label: "Atrasado", color: "#DC2626", foreground: "#FFFFFF" },
   attention: { label: "Atenção", color: "#D97706", foreground: "#1C1917" },
+  validated: { label: "Validado", color: "#16A34A", foreground: "#022C15" },
 };
+
+// Âmbar fixo para "Pendente de assinatura" (selo e banner impeditivo).
+const PENDING_SIGNATURE_COLOR = "#D97706";
 
 const dateOnly = (value?: string | null) => {
   if (!value) return null;
@@ -136,11 +167,16 @@ const maxDate = (values: Array<string | null | undefined>) => {
 
 const isApplicable = (item: PublicItem) => item.status !== "not_applicable";
 const isLate = (item: PublicItem, today: string) =>
-  isApplicable(item) && item.status !== "done" && (
+  isApplicable(item) && item.status !== "done" && item.status !== "validated" && (
     item.status === "overdue" || Boolean(item.planned_date && item.planned_date < today)
   );
 
+/** Etapa concluída pela equipe, mas ainda aguardando a assinatura do cliente. */
+const isPendingSignature = (item: PublicItem) =>
+  item.status === "done" && !item.validated_at && !item.cancelled_at;
+
 const fixedStatusForTask = (item: PublicItem, today: string): ProgressState => {
+  if (item.status === "validated") return "validated";
   if (item.status === "done") return "completed";
   if (isLate(item, today)) return "overdue";
   if (item.status === "blocked") return "attention";
@@ -150,7 +186,7 @@ const fixedStatusForTask = (item: PublicItem, today: string): ProgressState => {
 
 function phaseView(phase: PublicPhase, today: string): PhaseView {
   const items = (phase.items ?? []).filter(isApplicable).sort((a, b) => a.position - b.position);
-  const done = items.filter((item) => item.status === "done").length;
+  const done = items.filter((item) => item.status === "done" || item.status === "validated").length;
   const total = items.length;
   const overdueItems = items.filter((item) => isLate(item, today)).length;
   const attentionItems = items.filter((item) => item.status === "blocked" && !isLate(item, today)).length;
@@ -183,13 +219,13 @@ function phaseView(phase: PublicPhase, today: string): PhaseView {
 }
 
 function moduleView(
-  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date">,
+  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date" | "validated_at" | "validated_by" | "cancelled_at" | "cancelled_by">,
   phases: PhaseView[],
   today: string,
 ): ModuleView {
   const items = phases.flatMap((phase) => phase.items);
   const total = items.length;
-  const done = items.filter((item) => item.status === "done").length;
+  const done = items.filter((item) => item.status === "done" || item.status === "validated").length;
   const overdueItems = items.filter((item) => isLate(item, today)).length;
   const attentionItems = items.filter((item) => item.status === "blocked" && !isLate(item, today)).length;
   const startDate = source.planned_start_date ?? minDate(phases.map((phase) => phase.startDate));
@@ -278,7 +314,7 @@ function dashboardData(data: PublicScheduleData, today: string) {
 
   const allItems = phases.flatMap((phase) => phase.items);
   const totalTasks = allItems.length;
-  const completedTasks = allItems.filter((item) => item.status === "done").length;
+  const completedTasks = allItems.filter((item) => item.status === "done" || item.status === "validated").length;
   const overdueTasks = allItems.filter((item) => isLate(item, today));
   const attentionTasks = allItems.filter((item) => item.status === "blocked" && !isLate(item, today));
   const isComplete = totalTasks > 0
@@ -297,6 +333,12 @@ function dashboardData(data: PublicScheduleData, today: string) {
   const hasPlannedDates = Boolean(forecast || allItems.some((item) => item.planned_date));
   const paused = data.schedule.status === "paused" || data.schedule.status === "waiting_client";
   const overallPercent = isComplete ? 100 : totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
+
+  // Pendências de assinatura (etapas concluídas em espera + módulos concluídos em espera).
+  const pendingItems = allItems.filter(isPendingSignature);
+  const pendingModules = modules.filter(
+    (module) => module.state === "completed" && !module.validated_at && !module.cancelled_at,
+  );
 
   let verdict: { tone: ProgressState; message: string };
   if (isComplete) {
@@ -356,6 +398,8 @@ function dashboardData(data: PublicScheduleData, today: string) {
     overallPercent,
     isComplete,
     verdict,
+    pendingItems,
+    pendingModules,
   };
 }
 
@@ -454,21 +498,93 @@ function dateRangeLabel(start: string | null, end: string | null) {
   return `Previsão ${last}`;
 }
 
-function TaskRow({ item, today }: { item: PublicItem; today: string }) {
+type SignTarget =
+  | { kind: "receipt" }
+  | { kind: "item"; id: string }
+  | { kind: "module"; id: string }
+  | { kind: "phase"; ids: string[] }
+  | { kind: "cancel-item"; id: string }
+  | { kind: "cancel-module"; id: string };
+
+async function getClientIp(): Promise<string> {
+  try {
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => ctrl.abort(), 2500);
+    const res = await fetch("https://api.ipify.org?format=text", { signal: ctrl.signal });
+    window.clearTimeout(t);
+    if (res.ok) return (await res.text()).trim();
+  } catch {
+    /* sem rede ou bloqueado — segue com IP vazio (audit best-effort) */
+  }
+  return "";
+}
+
+function ValidatedSeal({ at, by }: { at?: string | null; by?: string | null }) {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-4"
+      style={{ backgroundColor: "#16A34A", color: "#022C15" }}
+    >
+      <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>
+        Validado{by ? ` por ${by}` : ""}
+        {at ? ` · ${formattedDate(at)}` : ""}
+      </span>
+    </span>
+  );
+}
+
+function CancelledSeal({ at, by }: { at?: string | null; by?: string | null }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs font-semibold leading-4 text-muted-foreground">
+      <Ban className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span>
+        Cancelado{by ? ` por ${by}` : ""}
+        {at ? ` · ${formattedDate(at)}` : ""}
+      </span>
+    </span>
+  );
+}
+
+function PendingSeal() {
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-4"
+      style={{ backgroundColor: PENDING_SIGNATURE_COLOR, color: "#1C1917" }}
+    >
+      <Stamp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      Pendente de assinatura
+    </span>
+  );
+}
+
+function TaskRow({
+  item,
+  today,
+  onSign,
+  onCancel,
+}: {
+  item: PublicItem;
+  today: string;
+  onSign: (item: PublicItem) => void;
+  onCancel: (item: PublicItem) => void;
+}) {
   const state = fixedStatusForTask(item, today);
   const iconColor = FIXED_STATUS[state].color;
-  const Icon = state === "completed" ? CheckCircle2 : state === "in_progress" ? Clock3 : state === "not_started" ? Circle : AlertTriangle;
+  const Icon = state === "completed" || state === "validated" ? CheckCircle2 : state === "in_progress" ? Clock3 : state === "not_started" ? Circle : AlertTriangle;
   const statusLabel = state === "completed"
     ? "Concluída"
-    : state === "overdue"
-      ? "Atrasado"
-      : state === "attention"
-        ? "Precisa de atenção"
-        : state === "in_progress"
-          ? "Em andamento"
-          : item.status === "rescheduled"
-            ? "Reprogramada"
-            : "Não iniciada";
+    : state === "validated"
+      ? "Validado"
+      : state === "overdue"
+        ? "Atrasado"
+        : state === "attention"
+          ? "Precisa de atenção"
+          : state === "in_progress"
+            ? "Em andamento"
+            : item.status === "rescheduled"
+              ? "Reprogramada"
+              : "Não iniciada";
   const dateLabel = item.done_date
     ? `Concluída em ${formattedDate(item.done_date)}`
     : item.planned_date
@@ -477,6 +593,9 @@ function TaskRow({ item, today }: { item: PublicItem; today: string }) {
   const delayReason = state === "overdue" && item.delay_reason?.trim()
     ? item.delay_reason.trim()
     : null;
+  const pending = isPendingSignature(item);
+  const cancelled = Boolean(item.cancelled_at);
+  const validated = item.status === "validated";
 
   return (
     <li className="flex items-start gap-3 py-3 first:pt-4 last:pb-1">
@@ -489,14 +608,52 @@ function TaskRow({ item, today }: { item: PublicItem; today: string }) {
           </p>
         )}
         <p className="mt-1 text-xs leading-4 text-muted-foreground">{dateLabel}</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {validated && <ValidatedSeal at={item.validated_at} by={item.validated_by} />}
+          {cancelled && !validated && <CancelledSeal at={item.cancelled_at} by={item.cancelled_by} />}
+          {pending && <PendingSeal />}
+          {!cancelled && !validated && pending && (
+            <button
+              type="button"
+              onClick={() => onSign(item)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[#D97706] px-2 py-1 text-xs font-semibold leading-4 text-[#D97706] transition-colors hover:bg-[#D97706] hover:text-white"
+            >
+              <Stamp className="h-3.5 w-3.5" aria-hidden="true" /> Assinar
+            </button>
+          )}
+          {!cancelled && !validated && !pending && item.status !== "done" && (
+            <button
+              type="button"
+              onClick={() => onCancel(item)}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium leading-4 text-muted-foreground transition-colors hover:text-[#DC2626]"
+            >
+              <Ban className="h-3.5 w-3.5" aria-hidden="true" /> Cancelar
+            </button>
+          )}
+        </div>
       </div>
       <StatusBadge state={state} label={statusLabel} />
     </li>
   );
 }
 
-function PhaseCard({ phase, number, today }: { phase: PhaseView; number: number; today: string }) {
+function PhaseCard({
+  phase,
+  number,
+  today,
+  onSign,
+  onCancel,
+  onSignPhase,
+}: {
+  phase: PhaseView;
+  number: number;
+  today: string;
+  onSign: (item: PublicItem) => void;
+  onCancel: (item: PublicItem) => void;
+  onSignPhase: (phase: PhaseView) => void;
+}) {
   const alert = phaseAlert(phase);
+  const pendingItems = phase.items.filter(isPendingSignature);
   return (
     <AccordionItem value={phase.id} className="overflow-hidden rounded-xl border border-border bg-background">
       <AccordionTrigger className="gap-3 px-3 py-4 text-left hover:no-underline sm:px-4 [&>svg]:h-4 [&>svg]:w-4">
@@ -523,19 +680,52 @@ function PhaseCard({ phase, number, today }: { phase: PhaseView; number: number;
               </span>
             )}
           </div>
+          {pendingItems.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <PendingSeal />
+              <button
+                type="button"
+                onClick={() => onSignPhase(phase)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#D97706] px-2 py-1 text-xs font-semibold leading-4 text-[#D97706] transition-colors hover:bg-[#D97706] hover:text-white"
+              >
+                <Stamp className="h-3.5 w-3.5" aria-hidden="true" /> Assinar etapa
+              </button>
+            </div>
+          )}
         </div>
       </AccordionTrigger>
       <AccordionContent className="px-3 pb-4 pt-0 sm:px-4">
         <ul className="divide-y divide-border border-t border-border" aria-label={`Tarefas da fase ${phase.title}`}>
-          {phase.items.map((item) => <TaskRow key={item.id} item={item} today={today} />)}
+          {phase.items.map((item) => <TaskRow key={item.id} item={item} today={today} onSign={onSign} onCancel={onCancel} />)}
         </ul>
       </AccordionContent>
     </AccordionItem>
   );
 }
 
-function ModuleCard({ module, index, today }: { module: ModuleView; index: number; today: string }) {
+function ModuleCard({
+  module,
+  index,
+  today,
+  onSignModule,
+  onCancelModule,
+  onSignItem,
+  onCancelItem,
+  onSignPhase,
+}: {
+  module: ModuleView;
+  index: number;
+  today: string;
+  onSignModule: (module: ModuleView) => void;
+  onCancelModule: (module: ModuleView) => void;
+  onSignItem: (item: PublicItem) => void;
+  onCancelItem: (item: PublicItem) => void;
+  onSignPhase: (phase: PhaseView) => void;
+}) {
   const alert = moduleAlert(module);
+  const pending = module.state === "completed" && !module.validated_at && !module.cancelled_at;
+  const cancelled = Boolean(module.cancelled_at);
+  const validated = Boolean(module.validated_at);
   return (
     <AccordionItem value={module.id} className="overflow-hidden rounded-2xl border border-border bg-card">
       <AccordionTrigger className="gap-3 px-4 py-5 text-left hover:no-underline sm:px-6 sm:py-6 [&>svg]:h-4 [&>svg]:w-4">
@@ -568,6 +758,31 @@ function ModuleCard({ module, index, today }: { module: ModuleView; index: numbe
             </p>
           )}
 
+          {(validated || cancelled || pending) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {validated && <ValidatedSeal at={module.validated_at} by={module.validated_by} />}
+              {cancelled && !validated && <CancelledSeal at={module.cancelled_at} by={module.cancelled_by} />}
+              {pending && <PendingSeal />}
+              {!cancelled && !validated && pending && (
+                <button
+                  type="button"
+                  onClick={() => onSignModule(module)}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#D97706] px-2.5 py-1.5 text-xs font-semibold leading-4 text-[#D97706] transition-colors hover:bg-[#D97706] hover:text-white"
+                >
+                  <Stamp className="h-3.5 w-3.5" aria-hidden="true" /> Assinar módulo
+                </button>
+              )}
+              {!cancelled && !validated && (
+                <button
+                  type="button"
+                  onClick={() => onCancelModule(module)}
+                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium leading-4 text-muted-foreground transition-colors hover:text-[#DC2626]"
+                >
+                  <Ban className="h-3.5 w-3.5" aria-hidden="true" /> Cancelar módulo
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </AccordionTrigger>
       <AccordionContent className="border-t border-border px-4 pt-4 sm:px-6 sm:pt-5">
@@ -580,7 +795,15 @@ function ModuleCard({ module, index, today }: { module: ModuleView; index: numbe
         {module.phases.length > 0 ? (
           <Accordion type="multiple" className="space-y-3">
             {module.phases.map((phase, phaseIndex) => (
-              <PhaseCard key={phase.id} phase={phase} number={phaseIndex + 1} today={today} />
+              <PhaseCard
+                key={phase.id}
+                phase={phase}
+                number={phaseIndex + 1}
+                today={today}
+                onSign={onSignItem}
+                onCancel={onCancelItem}
+                onSignPhase={onSignPhase}
+              />
             ))}
           </Accordion>
         ) : (
@@ -622,50 +845,115 @@ export default function SchedulePublic() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<Filter>("all");
   const [expandedModules, setExpandedModules] = useState<string[]>([]);
+  const [dialog, setDialog] = useState<SignTarget | null>(null);
+
+  const reload = useCallback(async () => {
+    if (!token) return;
+    const { data: response, error } = await supabase.rpc("get_schedule_by_token", { _token: token });
+    const result = response as unknown as PublicScheduleData | null;
+    if (error || !result?.schedule) return;
+    setData(result);
+  }, [token]);
 
   useEffect(() => {
-    let active = true;
-    let refreshing = false;
-    setData(null);
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
-
-    const refresh = async (initial = false) => {
-      if (!token || refreshing) {
-        if (!token && initial) setLoading(false);
-        return;
-      }
-      refreshing = true;
-      if (initial) setLoading(true);
-      try {
-        const { data: response, error } = await supabase.rpc("get_schedule_by_token", { _token: token });
-        if (!active) return;
-        const result = response as unknown as PublicScheduleData | null;
-        if (error || !result?.schedule) return;
-        setData(result);
-      } catch {
-        // Keep an already loaded snapshot if a background refresh briefly fails.
-      } finally {
-        refreshing = false;
-        if (active && initial) setLoading(false);
-      }
-    };
-
-    void refresh(true);
-    const intervalId = window.setInterval(() => { void refresh(); }, 60_000);
+    void reload().finally(() => setLoading(false));
+    const intervalId = window.setInterval(() => { void reload(); }, 60_000);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") void reload();
     };
     document.addEventListener("visibilitychange", onVisible);
-
     return () => {
-      active = false;
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [token]);
+  }, [token, reload]);
 
   const today = format(new Date(), "yyyy-MM-dd");
-  const dashboard = useMemo(() => data ? dashboardData(data, today) : null, [data, today]);
+  const dashboard = useMemo(() => (data ? dashboardData(data, today) : null), [data, today]);
+
+  const handleConfirm = async (input: SignatureInput): Promise<boolean> => {
+    if (!token || !dialog) return false;
+    const ip = await getClientIp();
+    let fn: string;
+    const args: Record<string, unknown> = {
+      _token: token,
+      _name: input.name,
+      _email: input.email,
+      _signature: input.signature,
+      _ip: ip,
+    };
+    switch (dialog.kind) {
+      case "receipt":
+        fn = "sign_schedule_receipt";
+        break;
+      case "item":
+        fn = "sign_schedule_item";
+        args._item_id = dialog.id;
+        break;
+      case "module":
+        fn = "sign_schedule_module";
+        args._module_id = dialog.id;
+        break;
+      case "phase":
+        // Assina todas as etapas pendentes da fase de uma vez.
+        fn = "sign_schedule_item";
+        break;
+      case "cancel-item":
+        fn = "sign_cancellation";
+        args._target = "item";
+        args._ref_id = dialog.id;
+        break;
+      case "cancel-module":
+        fn = "sign_cancellation";
+        args._target = "module";
+        args._ref_id = dialog.id;
+        break;
+    }
+    if (dialog.kind === "phase") {
+      let ok = true;
+      for (const id of dialog.ids) {
+        const { error } = await supabase.rpc(fn as any, { ...args, _item_id: id } as any);
+        if (error) ok = false;
+      }
+      if (ok) void reload();
+      return ok;
+    }
+    const { error } = await supabase.rpc(fn as any, args as any);
+    if (!error) void reload();
+    return !error;
+  };
+
+  const openSignItem = (item: PublicItem) => setDialog({ kind: "item", id: item.id });
+  const openCancelItem = (item: PublicItem) => setDialog({ kind: "cancel-item", id: item.id });
+  const openSignPhase = (phase: PhaseView) => {
+    const ids = phase.items.filter(isPendingSignature).map((i) => i.id);
+    if (ids.length === 0) return;
+    setDialog({ kind: "phase", ids });
+  };
+
+  const dialogConfig = (() => {
+    switch (dialog?.kind) {
+      case "receipt":
+        return { title: "Receber cronograma", description: "Confirme o recebimento deste cronograma de acompanhamento.", confirmLabel: "Confirmo o recebimento" };
+      case "item":
+        return { title: "Assinar conclusão da etapa", description: "Ao assinar, a etapa é validada como concluída.", confirmLabel: "Assinar etapa" };
+      case "module":
+        return { title: "Assinar conclusão do módulo", description: "Ao assinar, o módulo é validado como concluído.", confirmLabel: "Assinar módulo" };
+      case "phase":
+        return { title: "Assinar etapa", description: "Ao assinar, todas as etapas pendentes desta fase são validadas.", confirmLabel: "Assinar etapa" };
+      case "cancel-item":
+        return { title: "Cancelar etapa", description: "O cancelamento será registrado com sua assinatura.", confirmLabel: "Confirmar cancelamento", requireIdentity: true };
+      case "cancel-module":
+        return { title: "Cancelar módulo", description: "O cancelamento será registrado com sua assinatura.", confirmLabel: "Confirmar cancelamento", requireIdentity: true };
+      default:
+        return { title: "Assinar", description: undefined, confirmLabel: "Assinar" };
+    }
+  })();
 
   if (loading && !data) return <PublicLoading />;
   if (!data || !dashboard) return <PublicUnavailable />;
@@ -700,6 +988,8 @@ export default function SchedulePublic() {
     : "Sua implantação está correndo bem e dentro do prazo previsto.";
   const clientObservation = schedule.client_observation?.trim();
 
+  const pendingCount = dashboard.pendingItems.length + dashboard.pendingModules.length;
+
   const filterCounts: Record<Filter, number> = {
     all: dashboard.modules.length,
     overdue: dashboard.modules.filter((module) => module.state === "overdue").length,
@@ -719,6 +1009,8 @@ export default function SchedulePublic() {
     { value: "in_progress", label: "Em andamento" },
     { value: "completed", label: "Concluídos" },
   ];
+
+  const accepted = Boolean(schedule.accepted_at);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -752,6 +1044,54 @@ export default function SchedulePublic() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:space-y-8 sm:px-6 sm:py-8">
+        {!accepted && (
+          <section
+            className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:gap-4 sm:px-6 sm:py-5"
+            style={{ backgroundColor: "#2563EB", color: "#FFFFFF" }}
+            aria-live="polite"
+          >
+            <FileSignature className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Recebimento do cronograma</p>
+              <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">
+                Confirme o recebimento para começarmos o acompanhamento.
+              </p>
+              <button
+                type="button"
+                onClick={() => setDialog({ kind: "receipt" })}
+                className="mt-3 inline-flex items-center gap-2 rounded-md bg-white px-3 py-2 text-sm font-semibold text-[#2563EB] transition-colors hover:bg-white/90"
+              >
+                <FileSignature className="h-4 w-4" /> Receber cronograma
+              </button>
+            </div>
+          </section>
+        )}
+        {accepted && schedule.accepted_by && (
+          <p className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-1.5 text-xs font-medium text-muted-foreground">
+            <CheckCircle2 className="h-4 w-4" style={{ color: "#16A34A" }} aria-hidden="true" />
+            Cronograma recebido por {schedule.accepted_by}{schedule.accepted_at ? ` em ${formattedDate(schedule.accepted_at)}` : ""}
+          </p>
+        )}
+
+        {pendingCount > 0 && (
+          <section
+            className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:gap-4 sm:px-6 sm:py-5"
+            style={{ backgroundColor: PENDING_SIGNATURE_COLOR, color: "#1C1917" }}
+            aria-live="assertive"
+          >
+            <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Pendência de assinatura</p>
+              <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">
+                Atenção: existem {pendingCount} {pendingCount === 1 ? "item pendente" : "itens pendentes"} de assinatura no cronograma.
+              </p>
+              <p className="mt-2 text-sm font-medium leading-5">
+                As etapas concluídas aparecem com o selo “Pendente de assinatura” — assine para validá-las.
+              </p>
+            </div>
+          </section>
+        )}
+
         <section
           className="flex items-start gap-3 rounded-2xl px-4 py-4 sm:gap-4 sm:px-6 sm:py-5"
           style={{ backgroundColor: FIXED_STATUS[bannerTone].color, color: FIXED_STATUS[bannerTone].foreground }}
@@ -865,7 +1205,17 @@ export default function SchedulePublic() {
               className="space-y-4"
             >
               {visibleModules.map((module, index) => (
-                <ModuleCard key={module.id} module={module} index={index} today={today} />
+                <ModuleCard
+                  key={module.id}
+                  module={module}
+                  index={index}
+                  today={today}
+                  onSignModule={(m) => setDialog({ kind: "module", id: m.id })}
+                  onCancelModule={(m) => setDialog({ kind: "cancel-module", id: m.id })}
+                  onSignItem={openSignItem}
+                  onCancelItem={openCancelItem}
+                  onSignPhase={openSignPhase}
+                />
               ))}
             </Accordion>
           ) : (
@@ -883,9 +1233,19 @@ export default function SchedulePublic() {
 
         <footer className="flex flex-col gap-2 border-t border-border pt-4 text-xs leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p className="inline-flex items-center gap-2"><RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Esta página é atualizada automaticamente conforme as tarefas avançam.</p>
-          <p>Atualização automática a cada minuto · Somente leitura</p>
+          <p>Atualização automática a cada minuto · Assinatura disponível no link</p>
         </footer>
       </main>
+
+      <SignatureDialog
+        open={dialog !== null}
+        onOpenChange={(open) => { if (!open) setDialog(null); }}
+        title={dialogConfig.title}
+        description={dialogConfig.description}
+        confirmLabel={dialogConfig.confirmLabel}
+        onConfirm={handleConfirm}
+        onSuccess={() => { /* reload já é feito dentro de handleConfirm */ }}
+      />
     </div>
   );
 }

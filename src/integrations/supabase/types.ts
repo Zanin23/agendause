@@ -1927,6 +1927,22 @@ export type Database = {
         }[]
       }
       get_schedule_by_token: { Args: { _token: string }; Returns: Json }
+      sign_schedule_receipt: {
+        Args: { _token: string; _name: string; _email: string; _signature: string; _ip: string }
+        Returns: boolean
+      }
+      sign_schedule_item: {
+        Args: { _token: string; _item_id: string; _name: string; _email: string; _signature: string; _ip: string }
+        Returns: boolean
+      }
+      sign_schedule_module: {
+        Args: { _token: string; _module_id: string; _name: string; _email: string; _signature: string; _ip: string }
+        Returns: boolean
+      }
+      sign_cancellation: {
+        Args: { _token: string; _target: string; _ref_id: string; _name: string; _email: string; _signature: string; _ip: string }
+        Returns: boolean
+      }
       get_survey_by_token: { Args: { _token: string }; Returns: Json }
       get_training_user_acceptances: {
         Args: { _training_id: string }
