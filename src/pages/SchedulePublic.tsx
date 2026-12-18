@@ -878,14 +878,17 @@ function TabButton({
   active,
   onClick,
   children,
+  id,
 }: {
   active: boolean;
   onClick: () => void;
   children: ReactNode;
+  id?: string;
 }) {
   return (
     <button
       type="button"
+      id={id}
       role="tab"
       aria-selected={active}
       onClick={onClick}
@@ -1515,14 +1518,19 @@ export default function SchedulePublic() {
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:space-y-8 sm:px-6 sm:py-8">
         <div className="flex flex-wrap items-center gap-2 rounded-full border border-border bg-card p-1" role="tablist" aria-label="Seções do relatório">
-          <TabButton active={tab === "overview"} onClick={() => setTab("overview")}>Acompanhamento</TabButton>
-          <TabButton active={tab === "signatures"} onClick={() => setTab("signatures")}>
+          <TabButton id="tab-overview" active={tab === "overview"} onClick={() => setTab("overview")}>Acompanhamento</TabButton>
+          <TabButton id="tab-signatures" active={tab === "signatures"} onClick={() => setTab("signatures")}>
             Assinaturas{allSignatures.length > 0 ? ` (${allSignatures.length})` : ""}
           </TabButton>
         </div>
 
-        {tab === "overview" && (
-          <>
+        <div
+          id="panel-overview"
+          role="tabpanel"
+          aria-labelledby="tab-overview"
+          hidden={tab !== "overview"}
+          className="space-y-6 sm:space-y-8"
+        >
             <ReceiptPanel
               signatures={receiptSignatures}
               signedThisWeek={signedThisWeek}
@@ -1689,8 +1697,14 @@ export default function SchedulePublic() {
             </div>
           )}
         </section>
-        </>)}
-        {tab === "signatures" && (
+        </div>
+
+        <div
+          id="panel-signatures"
+          role="tabpanel"
+          aria-labelledby="tab-signatures"
+          hidden={tab !== "signatures"}
+        >
           <SignaturesTab
             signatures={allSignatures}
             clientName={clientName}
@@ -1699,7 +1713,7 @@ export default function SchedulePublic() {
             onOpen={setDetailSignature}
             onPrintAll={() => triggerPrint("all")}
           />
-        )}
+        </div>
 
         <footer className="flex flex-col gap-2 border-t border-border pt-4 text-xs leading-5 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <p className="inline-flex items-center gap-2"><RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />Esta página é atualizada automaticamente conforme as tarefas avançam.</p>
