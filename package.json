@@ -14,7 +14,8 @@
     "test:bases-de-dados-sql": "node scripts/testes/bases-de-dados-sql.mjs",
     "test:exclusao-itens-cronograma-sql": "node scripts/testes/exclusao-itens-cronograma-sql.mjs",
     "test:cascata-datas": "node scripts/testes/cascata-datas.mjs",
-    "test:datas-seguras": "node scripts/testes/datas-seguras.mjs"
+    "test:datas-seguras": "node scripts/testes/datas-seguras.mjs",
+    "test:links-assinatura-sql": "node scripts/testes/links-assinatura-sql.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

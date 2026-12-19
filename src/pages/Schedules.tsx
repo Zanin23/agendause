@@ -74,7 +74,7 @@ export default function Schedules() {
           .select("status")
           .in("phase_id", phaseIds);
         const total = items?.length || 0;
-        const done = (items || []).filter((i: any) => i.status === "done").length;
+        const done = (items || []).filter((i: any) => i.status === "done" || i.status === "validated").length;
         const progress = total > 0 ? Math.round((done / total) * 100) : 0;
         return { ...r, progress, total, done };
       })

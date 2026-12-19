@@ -58,7 +58,7 @@ export function ScheduleStatusControl({ schedule, items, canEdit, onChanged }: P
   const [salvando, setSalvando] = useState(false);
 
   const pausado = isPausedStatus(schedule.status);
-  const pendentes = items.filter((i) => i.status !== "done" && i.status !== "not_applicable");
+  const pendentes = items.filter((i) => i.status !== "done" && i.status !== "validated" && i.status !== "not_applicable");
   const hoje = format(new Date(), "yyyy-MM-dd");
 
   const aplicar = async (novo: string, fecharEtapas: boolean) => {
