@@ -512,9 +512,12 @@ export default function ScheduleEditor() {
   const addModule = async () => {
     if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
     if (!schedule) return;
+    // Usa a maior posição existente + 1: se algum módulo foi removido, a
+    // contagem (`modules.length`) poderia repetir a posição de outro módulo.
+    const nextPosition = modules.length ? Math.max(...modules.map((m) => m.position ?? 0)) + 1 : 0;
     const { data, error } = await supabase
       .from("schedule_modules")
-      .insert(({ schedule_id: schedule.id, position: modules.length, title: "Novo módulo" }) as never)
+      .insert(({ schedule_id: schedule.id, position: nextPosition, title: "Novo módulo" }) as never)
       .select("*")
       .single();
     if (error) return toast.error(error.message);
