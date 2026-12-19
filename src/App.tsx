@@ -30,6 +30,7 @@ const ScheduleNew = lazy(() => import("./pages/ScheduleNew"));
 const ScheduleEditor = lazy(() => import("./pages/ScheduleEditor"));
 const SchedulePrint = lazy(() => import("./pages/SchedulePrint"));
 const SchedulePublic = lazy(() => import("./pages/SchedulePublic"));
+const SignatureLinkPublic = lazy(() => import("@/components/PublicSignaturePage"));
 const SurveyPublic = lazy(() => import("./pages/SurveyPublic"));
 const SurveyReport = lazy(() => import("./pages/SurveyReport"));
 const HandoffTerm = lazy(() => import("./pages/HandoffTerm"));
@@ -97,6 +98,7 @@ const App = () => (
                 <Route path="/aceite/:id" element={<GuestAccept />} />
                 <Route path="/cancelamento/:token" element={<CancellationTermPublic />} />
                 <Route path="/c/:token" element={<SchedulePublic />} />
+                <Route path="/assinatura/:token" element={<SignatureLinkPublic />} />
                 <Route path="/q/:token" element={<SurveyPublic />} />
                 <Route path="/levantamentos/:id/relatorio" element={<ProtectedRoute><SurveyReport /></ProtectedRoute>} />
                 <Route path="/t/:token" element={<HandoffPublic />} />

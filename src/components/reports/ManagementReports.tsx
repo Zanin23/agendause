@@ -174,12 +174,12 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
     const sc = schedMap.get(ph.schedule_id); if (!sc) return [];
     const planned = pd(it.planned_date);
     let state: Activity["state"];
-    if (it.status === "done") state = "done";
+    if (it.status === "done" || it.status === "validated") state = "done";
     else if (it.status === "not_applicable") state = "cancelled";
     else if (planned && planned < today && !["paused", "waiting_client"].includes(sc.status)) state = "late";
     else if (it.status === "in_progress") state = "progress";
     else state = "pending";
-    const end = it.status === "done" ? pd(it.done_date) ?? today : today;
+    const end = it.status === "done" || it.status === "validated" ? pd(it.done_date) ?? today : today;
     const delay = planned && state !== "cancelled" && (state === "done" || !["paused", "waiting_client"].includes(sc.status)) ? Math.max(0, diffDays(end, planned)) : 0;
     return [{ ...it, client: sc.client_name, scheduleId: sc.id, module: ph.title, state, delay }];
   }), [items, phaseMap, schedMap]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -293,7 +293,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
         const links = threads.get(m.id) || [];
         const acts = links.flatMap((l) => itemsByPhase.get(l.phaseId) || []).filter((it) => phaseSched.get(it.phase_id) === m.schedule_id);
         const valid = acts.filter((it) => it.status !== "not_applicable");
-        const done = valid.filter((it) => it.status === "done").length;
+        const done = valid.filter((it) => it.status === "done" || it.status === "validated").length;
         const atrasado = !!m.planned_end_date && !m.actual_end_date && new Date(m.planned_end_date + "T23:59:59") < today;
         return { m, sc: schedMap.get(m.schedule_id)!, threads: links, total: valid.length, done, pct: pct(done, valid.length), atrasado, delay: m.delay_reason, schedDelay: schedMap.get(m.schedule_id)?.delay_reason || null };
       })

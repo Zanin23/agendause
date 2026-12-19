@@ -74,7 +74,7 @@ export function PhaseDateShiftDialog({ open, onOpenChange, fase, items, onApplie
     setIncluirConcluidos(false);
     setAjustarDiaUtil(true);
     const datas = items
-      .filter((i) => i.status !== "done" && i.status !== "not_applicable")
+      .filter((i) => i.status !== "done" && i.status !== "validated" && i.status !== "not_applicable")
       .map((i) => (i.planned_date || "").slice(0, 10))
       .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
       .sort();

@@ -6,7 +6,7 @@ import {
   ArrowUp, ArrowDown, Plus, Trash2, Copy, Printer, Link2, Download, Save,
   ChevronDown, ChevronRight, CheckCircle2, Circle, Clock, Ban, CalendarClock, Settings2,
   CalendarDays, Flag, Unlink, Handshake, FileText, Network, ListPlus, ClipboardPaste, X,
-  CalendarOff, AlertTriangle
+  CalendarOff, AlertTriangle, ShieldCheck, Stamp
 } from "lucide-react";
 import { toast } from "sonner";
 import { PhaseReorderDialog } from "@/components/PhaseReorderDialog";
@@ -14,6 +14,9 @@ import { SurveyTab } from "@/components/SurveyTab";
 import { SchedulePauseControl } from "@/components/SchedulePauseControl";
 import { ScheduleStatusControl } from "@/components/ScheduleStatusControl";
 import { PhaseDateShiftDialog } from "@/components/PhaseDateShiftDialog";
+import { SignatureLinkDialog, type LinkTarget } from "@/components/SignatureLinkDialog";
+import { estaConcluida } from "@/lib/schedule";
+import { assinaturaPendente, COR_PENDENTE_ASSINATURA } from "@/lib/signatureLinks";
 import { ClipboardList, ListChecks, ClipboardCheck, Layers, BarChart3 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { supabase } from "@/integrations/supabase/client";
@@ -55,6 +58,8 @@ type Item = {
   description: string | null; planned_date: string | null; done_date: string | null;
   status: string; assignee: string | null; notes: string | null; delay_reason: string | null;
   training_id: string | null;
+  validated_at?: string | null; validated_by?: string | null;
+  cancelled_at?: string | null; cancelled_by?: string | null;
 };
 type Phase = { id: string; schedule_id: string; position: number; title: string; description: string | null; items: Item[] };
 type Schedule = {
@@ -75,6 +80,8 @@ type Module = {
   id: string; schedule_id: string; position: number; title: string; description: string | null;
   planned_start_date: string | null; planned_end_date: string | null; actual_end_date: string | null;
   delay_reason: string | null;
+  validated_at?: string | null; validated_by?: string | null;
+  cancelled_at?: string | null; cancelled_by?: string | null;
   /** Ids das fases deste módulo (pode haver fase em mais de um módulo). */
   phase_ids: string[];
 };
@@ -101,6 +108,8 @@ export default function ScheduleEditor() {
   const [selecionados, setSelecionados] = useState<Record<string, string[]>>({});
   /** Quando desligado, trocar a data de uma etapa NÃO reprograma as demais. */
   const [autoRemarcar, setAutoRemarcar] = useState(true);
+  /** Alvo do diálogo "Link direto de assinatura" (etapa, lote ou módulo). */
+  const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
 
   const load = async () => {
     if (!id) return;
@@ -210,7 +219,7 @@ export default function ScheduleEditor() {
 
   const progress = useMemo(() => {
     const items = phases.flatMap((p) => p.items).filter((i) => i.status !== "not_applicable");
-    const done = items.filter((i) => i.status === "done").length;
+    const done = items.filter((i) => estaConcluida(i.status)).length;
     return { done, total: items.length, pct: items.length ? Math.round((done / items.length) * 100) : 0 };
   }, [phases]);
 
@@ -391,6 +400,15 @@ export default function ScheduleEditor() {
     // se a mudança foi na data prevista (e disparar o remapeamento das posteriores).
     const faseDoItem = phases.find((p) => p.id === phaseId);
     const itemAntigo = faseDoItem?.items.find((i) => i.id === itemId);
+    // Se a equipe reabre uma etapa validada por assinatura, a validação sai
+    // junto (senão o selo "validado" ficaria pendurado numa etapa reaberta).
+    if (
+      patch.status !== undefined &&
+      patch.status !== "validated" &&
+      itemAntigo?.validated_at
+    ) {
+      patch = { ...patch, validated_at: null, validated_by: null };
+    }
     const nextStatus = patch.status ?? itemAntigo?.status;
     const nextDelayReason = patch.delay_reason !== undefined ? patch.delay_reason : itemAntigo?.delay_reason;
     if (nextStatus === "overdue" && !nextDelayReason?.trim()) {
@@ -568,7 +586,7 @@ export default function ScheduleEditor() {
       .filter((p) => mod.phase_ids.includes(p.id))
       .flatMap((p) => p.items)
       .filter((i) => i.status !== "not_applicable");
-    const done = itens.filter((i) => i.status === "done").length;
+    const done = itens.filter((i) => estaConcluida(i.status)).length;
     return { done, total: itens.length, pct: itens.length ? Math.round((done / itens.length) * 100) : 0 };
   };
 
@@ -622,6 +640,25 @@ export default function ScheduleEditor() {
       return { ...s, [phaseId]: proximos };
     });
   const limparSelecao = (phaseId: string) => setSelecionados((s) => ({ ...s, [phaseId]: [] }));
+  /** Etapas selecionadas na fase que podem virar um lote de assinatura. */
+  const selecionadosParaAssinatura = (phase: Phase) => {
+    const ids = selecionadosDaFase(phase.id);
+    return phase.items.filter(
+      (it) => ids.includes(it.id) && it.status !== "not_applicable" && !it.cancelled_at && !it.validated_at,
+    );
+  };
+  const abrirLinkParaLote = (phase: Phase) => {
+    const itens = selecionadosParaAssinatura(phase);
+    if (itens.length === 0) {
+      toast.error("Selecione ao menos uma etapa válida (não validada, não cancelada e aplicável).");
+      return;
+    }
+    setLinkTarget({
+      kind: itens.length === 1 ? "item" : "batch",
+      ids: itens.map((it) => it.id),
+      titulo: itens.length === 1 ? itens[0].title || "Etapa" : `${phase.title} — ${itens.length} etapas`,
+    });
+  };
   const removerSelecionadas = async (phase: Phase) => {
     const ids = selecionadosDaFase(phase.id);
     if (!ids.length) return;
@@ -992,7 +1029,7 @@ export default function ScheduleEditor() {
           <div className="flex gap-2 overflow-x-auto pb-2 snap-x snap-mandatory -mx-3 px-3 scrollbar-none">
             {phases.map((phase, pi) => {
               const total = phase.items.filter((i) => i.status !== "not_applicable").length;
-              const done = phase.items.filter((i) => i.status === "done").length;
+              const done = phase.items.filter((i) => estaConcluida(i.status)).length;
               const pct = total ? Math.round((done / total) * 100) : 0;
               const isActive = phase.id === activePhaseId;
               const isComplete = total > 0 && done === total;
@@ -1039,7 +1076,7 @@ export default function ScheduleEditor() {
             <nav className="space-y-1">
               {phases.map((phase, pi) => {
                 const total = phase.items.filter((i) => i.status !== "not_applicable").length;
-                const done = phase.items.filter((i) => i.status === "done").length;
+                const done = phase.items.filter((i) => estaConcluida(i.status)).length;
                 const pct = total ? Math.round((done / total) * 100) : 0;
                 const isActive = phase.id === activePhaseId;
                 const isComplete = total > 0 && done === total;
@@ -1146,9 +1183,17 @@ export default function ScheduleEditor() {
                         <span className="text-xs text-foreground">
                           <strong>{selecionadosDaFase(phase.id).length}</strong> etapa(s) selecionada(s)
                         </span>
-                        <div className="flex items-center gap-1">
+                        <div className="flex flex-wrap items-center gap-1">
                           <Button variant="ghost" size="sm" onClick={() => limparSelecao(phase.id)}>
                             Limpar seleção
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => abrirLinkParaLote(phase)}
+                            title="Gerar um link para o cliente assinar todas as etapas selecionadas"
+                          >
+                            <Stamp className="h-3.5 w-3.5" /> Enviar para assinatura ({selecionadosParaAssinatura(phase).length})
                           </Button>
                           <Button
                             variant="destructive"
@@ -1167,6 +1212,7 @@ export default function ScheduleEditor() {
                         const open = expandedItems[item.id];
                         const StatusIcon =
                           item.status === "done" ? CheckCircle2 :
+                          item.status === "validated" ? ShieldCheck :
                           item.status === "overdue" ? AlertTriangle :
                           item.status === "in_progress" ? Clock :
                           item.status === "blocked" ? Ban :
@@ -1182,25 +1228,31 @@ export default function ScheduleEditor() {
                                   checked={selecionadosDaFase(phase.id).includes(item.id)}
                                   onChange={() => alternarSelecao(phase.id, item.id)}
                                   className="mt-1.5 sm:mt-0 h-4 w-4 shrink-0 rounded border-input accent-primary"
-                                  title="Selecionar para remover"
-                                  aria-label={`Selecionar “${item.title}” para remover`}
+                                  title="Selecionar para remover ou enviar para assinatura"
+                                  aria-label={`Selecionar “${item.title}”`}
                                 />
                               )}
                               <button
-                                onClick={() => updateItem(phase.id, item.id, {
-                                  status: item.status === "done" ? "pending" : "done",
-                                  done_date: item.status === "done" ? null : format(new Date(), "yyyy-MM-dd"),
-                                })}
+                                onClick={() => {
+                                  if (item.status === "validated" && !confirm("Esta etapa foi validada por assinatura do cliente. Reabrir como pendente?")) return;
+                                  const concluida = estaConcluida(item.status);
+                                  updateItem(phase.id, item.id, {
+                                    status: concluida ? "pending" : "done",
+                                    done_date: concluida ? null : format(new Date(), "yyyy-MM-dd"),
+                                  });
+                                }}
                                 className="shrink-0 p-1 rounded hover:bg-muted mt-0.5 sm:mt-0"
-                                title="Marcar concluído"
+                                title={item.status === "validated" ? "Validado por assinatura — clique para reabrir" : estaConcluida(item.status) ? "Reabrir como pendente" : "Marcar concluído"}
                               >
-                                <StatusIcon className={`h-5 w-5 ${item.status === "overdue" ? "text-[#DC2626]" : item.status === "done" ? "text-primary" : "text-muted-foreground"}`} />
+                                <StatusIcon
+                                  className={`h-5 w-5 ${item.status === "overdue" ? "text-[#DC2626]" : item.status === "validated" ? "text-[#16A34A]" : item.status === "done" ? "text-primary" : "text-muted-foreground"}`}
+                                />
                               </button>
                               <button
                                 onClick={() => setExpandedItems((s) => ({ ...s, [item.id]: !s[item.id] }))}
                                 className="flex-1 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-left group"
                               >
-                                <span className={`flex-1 min-w-0 basis-full sm:basis-0 truncate text-sm ${item.status === "done" ? "line-through text-muted-foreground" : ""}`}>
+                                <span className={`flex-1 min-w-0 basis-full sm:basis-0 truncate text-sm ${estaConcluida(item.status) ? "line-through text-muted-foreground" : ""}`}>
                                   {item.title || <span className="italic text-muted-foreground">Sem título</span>}
                                 </span>
                                 {item.planned_date && (
@@ -1225,6 +1277,16 @@ export default function ScheduleEditor() {
                                 <span className={`text-[10px] px-2 py-0.5 rounded ${STATUS_COLORS[item.status]}`}>
                                   {STATUS_LABELS[item.status]}
                                 </span>
+                                {assinaturaPendente(item) && (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold"
+                                    style={{ backgroundColor: COR_PENDENTE_ASSINATURA, color: "#1C1917" }}
+                                    title="Etapa concluída aguardando a assinatura do cliente"
+                                  >
+                                    <Stamp className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    Aguardando assinatura
+                                  </span>
+                                )}
                                 {open ? <ChevronDown className="h-4 w-4 text-muted-foreground ml-auto" /> : <ChevronRight className="h-4 w-4 text-muted-foreground ml-auto" />}
                               </button>
                             </div>
@@ -1312,6 +1374,36 @@ export default function ScheduleEditor() {
                                   </div>
                                 )}
 
+                                {/* Assinatura do cliente */}
+                                <div className="rounded-md border border-dashed border-border p-3 space-y-2">
+                                  <div className="flex items-center gap-2 text-xs font-medium">
+                                    <Stamp className="h-3.5 w-3.5 shrink-0" style={{ color: COR_PENDENTE_ASSINATURA }} aria-hidden="true" />
+                                    Assinatura do cliente
+                                  </div>
+                                  {item.validated_at ? (
+                                    <p className="text-xs leading-5 text-foreground">
+                                      Validado{item.validated_by ? ` por ${item.validated_by}` : ""} em{" "}
+                                      {formatarData(item.validated_at, "dd/MM/yyyy HH:mm", item.validated_at)}.
+                                    </p>
+                                  ) : (
+                                    <p className="text-xs leading-5 text-muted-foreground">
+                                      {item.status === "done"
+                                        ? "Etapa concluída — aguardando a assinatura do cliente."
+                                        : "Gere um link para o cliente assinar esta etapa (ou marque a etapa como concluída antes)."}
+                                    </p>
+                                  )}
+                                  {canEdit && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      type="button"
+                                      onClick={() => setLinkTarget({ kind: "item", ids: [item.id], titulo: item.title || "Etapa" })}
+                                    >
+                                      <Stamp className="h-3.5 w-3.5 shrink-0" /> Gerar link de assinatura
+                                    </Button>
+                                  )}
+                                </div>
+
                                 {/* Visita vinculada */}
                                 <div className="rounded-md border border-dashed border-border p-3 space-y-2">
                                   <div className="flex items-center gap-2 text-xs font-medium">
@@ -1344,7 +1436,7 @@ export default function ScheduleEditor() {
                                           onClick={() => updateItem(phase.id, item.id, { training_id: null } as any)} disabled={!canEdit}>
                                           <Unlink className="h-3.5 w-3.5" /> Desvincular
                                         </Button>
-                                        {item.status !== "done" && (
+                                        {!estaConcluida(item.status) && (
                                           <Button size="sm" type="button"
                                             onClick={() => finalizeLinkedTraining(item)} disabled={!canEdit}>
                                             <Flag className="h-3.5 w-3.5" /> Finalizar visita e etapa
@@ -1416,9 +1508,20 @@ export default function ScheduleEditor() {
             onRemove={removeModule}
             onTogglePhase={togglePhaseInModule}
             progressOf={moduleProgress}
+            onSignatureLink={(m) => setLinkTarget({ kind: "module", ids: [m.id], titulo: m.title || "Módulo" })}
           />
         )}
       </main>
+
+      {schedule && (
+        <SignatureLinkDialog
+          open={Boolean(linkTarget)}
+          onOpenChange={(o) => !o && setLinkTarget(null)}
+          scheduleId={schedule.id}
+          clientName={schedule.client_name}
+          target={linkTarget}
+        />
+      )}
 
       <ColarListaDialog
         open={colarAberto}
@@ -1560,6 +1663,7 @@ function ModulesPanel({
   onRemove,
   onTogglePhase,
   progressOf,
+  onSignatureLink,
 }: {
   modules: Module[];
   phases: Phase[];
@@ -1572,6 +1676,7 @@ function ModulesPanel({
   onRemove: (id: string) => void;
   onTogglePhase: (moduleId: string, phaseId: string) => void;
   progressOf: (m: Module) => { done: number; total: number; pct: number };
+  onSignatureLink: (m: Module) => void;
 }) {
   return (
     <div className="space-y-4">
@@ -1643,17 +1748,42 @@ function ModulesPanel({
                     className="font-semibold"
                   />
                   {canEdit && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="text-destructive shrink-0"
-                      onClick={() => onRemove(m.id)}
-                      aria-label="Remover módulo"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 shrink-0"
+                        onClick={() => onSignatureLink(m)}
+                        title="Gerar um link para o cliente assinar a finalização deste módulo"
+                      >
+                        <Stamp className="h-4 w-4 shrink-0" />
+                        <span className="hidden sm:inline ml-1.5">Link de assinatura</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-destructive shrink-0"
+                        onClick={() => onRemove(m.id)}
+                        aria-label="Remover módulo"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   )}
                 </div>
+
+                {m.validated_at ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-4 text-white"
+                    style={{ backgroundColor: "#16A34A" }}
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    Validado{m.validated_by ? ` por ${m.validated_by}` : ""}
+                    {m.validated_at ? ` · ${new Date(m.validated_at).toLocaleDateString("pt-BR")}` : ""}
+                  </span>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Aguardando a assinatura do cliente.</p>
+                )}
 
                 <div className="grid sm:grid-cols-3 gap-2">
                   <div className="space-y-1">
