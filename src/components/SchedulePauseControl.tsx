@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PAUSE_LABELS, isPausedStatus, toBusinessDay } from "@/lib/schedule";
+import { PAUSE_LABELS, dataSegura, isPausedStatus, toBusinessDay } from "@/lib/schedule";
 import { publicarStatusNoRelatorio } from "@/lib/publicarRelatorio";
 
 type Item = { id: string; planned_date: string | null; status: string };
@@ -20,7 +20,7 @@ type Props = {
   part: "button" | "banner";
 };
 
-const d0 = (s: string) => new Date(s.slice(0, 10) + "T00:00:00");
+const d0 = (s: string) => dataSegura(s) ?? new Date(NaN);
 const iso = (d: Date) => format(d, "yyyy-MM-dd");
 
 export function SchedulePauseControl({ schedule, items, canEdit, onChanged, part }: Props) {
@@ -31,7 +31,7 @@ export function SchedulePauseControl({ schedule, items, canEdit, onChanged, part
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const open = useMemo(() => items.filter((i) => i.planned_date && i.status !== "done" && i.status !== "not_applicable"), [items]);
+  const open = useMemo(() => items.filter((i) => i.planned_date && dataSegura(i.planned_date) && i.status !== "done" && i.status !== "not_applicable"), [items]);
   const currentEnd = useMemo(() => open.reduce<Date | null>((m, i) => { const d = d0(i.planned_date!); return !m || d > m ? d : m; }, null), [open]);
   const pausedDays = schedule.paused_at ? Math.max(0, differenceInCalendarDays(new Date(), d0(schedule.paused_at))) : 0;
   const [newEnd, setNewEnd] = useState("");

@@ -1,4 +1,5 @@
-import { addDays } from "date-fns";
+import { addDays, format, isValid } from "date-fns";
+import { ptBR } from "date-fns/locale";
 
 export type TemplatePhase = { title: string; items: string[] };
 export type TemplateContent = { observations: string; phases: TemplatePhase[] };
@@ -279,6 +280,46 @@ const diaLocal = (iso: string) => {
   const [a, m, d] = iso.split("-").map(Number);
   return new Date(a, (m || 1) - 1, d || 1);
 };
+
+/**
+ * Lê uma data vinda do banco sem nunca estourar.
+ * Aceita "yyyy-mm-dd" e timestamps ISO; devolve null quando a data não existe
+ * (ex.: o ano digitado errado "20262-01-16", que fazia `new Date(...)` virar
+ * Invalid Date e `format(...)` lançar RangeError, derrubando a tela inteira).
+ */
+const ANO_MIN = 1900;
+const ANO_MAX = 2200;
+
+export function dataSegura(v?: string | null): Date | null {
+  if (!v) return null;
+  const t = v.trim();
+  // Data pura ("yyyy-mm-dd"): lida como dia local, sem fuso.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) {
+    const iso = diaISO(t);
+    if (!iso) return null;
+    const d = diaLocal(iso);
+    return d.getFullYear() >= ANO_MIN && d.getFullYear() <= ANO_MAX ? d : null;
+  }
+  // Timestamp ISO: preserva a hora. (Um "20262-01-16" solto o V8 lê como
+  // +020262-01-16 e não reclama — por isso o limite de ano abaixo.)
+  const d = new Date(t);
+  if (!isValid(d)) return null;
+  const ano = d.getFullYear();
+  return ano >= ANO_MIN && ano <= ANO_MAX ? d : null;
+}
+
+/**
+ * Formata uma data com segurança: se o valor for inválido devolve `vazio`
+ * (em vez de lançar erro). `padrao` é qualquer padrão do date-fns.
+ */
+export function formatarData(
+  v: string | null | undefined,
+  padrao: string,
+  vazio = "",
+): string {
+  const d = dataSegura(v);
+  return d ? format(d, padrao, { locale: ptBR }) : vazio;
+}
 
 const isoDe = (data: Date) =>
   `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, "0")}-${String(data.getDate()).padStart(2, "0")}`;

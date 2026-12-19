@@ -18,6 +18,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
 import Clients from "@/pages/Clients";
+import { dataSegura, formatarData } from "@/lib/schedule";
 
 /* ---------- types ---------- */
 type Schedule = { id: string; client_name: string; start_date: string; status: string; use_team: string[] | null; modality: string; delay_reason: string | null };
@@ -73,10 +74,10 @@ const SAVED_KEY = "treinacheck.savedReports";
 
 /* ---------- helpers ---------- */
 const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-const pd = (s: string | null) => (s ? new Date(s.slice(0, 10) + "T00:00:00") : null);
+const pd = (s: string | null) => dataSegura(s);
 const diffDays = (a: Date, b: Date) => Math.round((a.getTime() - b.getTime()) / 86400000);
-const fmt = (s: string | null) => (s ? format(pd(s)!, "dd/MM/yyyy") : "—");
-const fmtDT = (s: string) => format(new Date(s), "dd/MM/yyyy HH:mm");
+const fmt = (s: string | null) => (s ? formatarData(s, "dd/MM/yyyy", "—") : "—");
+const fmtDT = (s: string) => formatarData(s, "dd/MM/yyyy HH:mm", "—");
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -234,7 +235,16 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
     (!f.visitType || t.visit_type === f.visitType) && (!f.trainingStatus || t.status === f.trainingStatus) && inPeriod(t.scheduled_at)
   ), [trainings, f, clientMatch, inPeriod, schedMap]);
 
-  const devDue = (b: Billing) => { const d = pd(b.week_start)!; d.setDate(d.getDate() + 6); return d; };
+  const devDue = (b: Billing): Date | null => {
+    const d = pd(b.week_start);
+    if (!d) return null;
+    d.setDate(d.getDate() + 6);
+    return d;
+  };
+  const fmtDue = (b: Billing) => {
+    const d = devDue(b);
+    return d ? format(d, "dd/MM/yyyy") : "—";
+  };
   const fBilling = useMemo(() => billing.filter((b) =>
     clientMatch(b.client) && (!f.project || norm(b.client) === norm(schedMap.get(f.project)?.client_name || "")) &&
     (!f.devStatus || b.status === f.devStatus) && inPeriod(b.created_at)
@@ -293,7 +303,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
   const trDone = fTrainings.filter((t) => t.status === "concluido");
   const trNoSign = trDone.filter((t) => t.requires_acceptance && !acceptSet.has(t.id));
   const devOpen = fBilling.filter((b) => b.status === "pending");
-  const devLate = devOpen.filter((b) => devDue(b) < today);
+  const devLate = devOpen.filter((b) => { const d = devDue(b); return !!d && d < today; });
 
   // "Próximas ações": consolida o que exige atenção agora (padrão de to-do prioritário)
   const priorityItems = useMemo(() => {
@@ -352,7 +362,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
     if (tab === "treinamentos") return downloadCSV(`treinamentos`, ["Cliente", "Treinamento", "Tipo", "Data", "Status", "Exige aceite", "Assinatura", "Data assinatura"],
       fTrainings.map((t) => [t.client || "", t.title, VT_LABEL[t.visit_type] || t.visit_type, fmtDT(t.scheduled_at), TR_LABEL[t.status] || t.status, t.requires_acceptance ? "Sim" : "Não", acceptSet.has(t.id) ? "Assinado" : t.requires_acceptance ? "Pendente" : "—", acceptSet.get(t.id) ? fmtDT(acceptSet.get(t.id)!) : ""]));
     if (tab === "desenvolvimento") return downloadCSV(`solicitacoes`, ["Número", "Cliente", "Solicitação", "Data", "Prazo", "Status", "Dias em aberto"],
-      fBilling.map((b) => [b.number, b.client, b.title, fmt(b.created_at), format(devDue(b), "dd/MM/yyyy"), DEV_LABEL[b.status] || b.status, b.status === "pending" ? diffDays(today, pd(b.created_at)!) : ""]));
+      fBilling.map((b) => [b.number, b.client, b.title, fmt(b.created_at), fmtDue(b), DEV_LABEL[b.status] || b.status, b.status === "pending" && pd(b.created_at) ? diffDays(today, pd(b.created_at)!) : ""]));
     if (tab === "geral" || tab === "implantacoes" || tab === "executivo" || tab === "responsaveis") return downloadCSV(`implantacoes`, ["Cliente", "Início", "Equipe", "Atividades", "Concluídas", "Atrasadas", "% conclusão", "Situação"],
       projStats.map((p) => [p.s.client_name, fmt(p.s.start_date), (p.s.use_team || []).join(", "), p.total, p.done, p.late, p.progress + "%", PH_LABEL[p.h]]));
     const src = tab === "atividades" ? lateActs : tab === "pendencias" ? pendencias : fActs;
@@ -642,13 +652,13 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
               </Panel>
               <TableWrap head={["Nº", "Cliente", "Solicitação", "Data", "Prazo", "Status", "Dias em aberto"]}>
                 {fBilling.sort((a, b) => b.created_at.localeCompare(a.created_at)).map((b) => {
-                  const late = b.status === "pending" && devDue(b) < today;
+                  const late = b.status === "pending" && (() => { const d = devDue(b); return !!d && d < today; })();
                   return (
                     <tr key={b.id} className={late ? "bg-destructive/5" : ""}>
                       <td className="px-3 py-2 tabular-nums font-medium">{b.number}</td><td className="px-3 py-2">{b.client}</td><td className="px-3 py-2">{b.title}</td>
-                      <td className="px-3 py-2 tabular-nums">{fmt(b.created_at)}</td><td className={`px-3 py-2 tabular-nums ${late ? "text-destructive font-medium" : ""}`}>{format(devDue(b), "dd/MM/yyyy")}</td>
+                      <td className="px-3 py-2 tabular-nums">{fmt(b.created_at)}</td><td className={`px-3 py-2 tabular-nums ${late ? "text-destructive font-medium" : ""}`}>{fmtDue(b)}</td>
                       <td className="px-3 py-2"><Badge variant="outline">{DEV_LABEL[b.status] || b.status}</Badge></td>
-                      <td className="px-3 py-2 tabular-nums">{b.status === "pending" ? diffDays(today, pd(b.created_at)!) : "—"}</td>
+                      <td className="px-3 py-2 tabular-nums">{b.status === "pending" && pd(b.created_at) ? diffDays(today, pd(b.created_at)!) : "—"}</td>
                     </tr>
                   );
                 })}
@@ -1028,7 +1038,9 @@ function Donut({ data, size = 128 }: { data: { label: string; value: number; cls
 }
 
 function monthKeys(dates: string[]) {
-  const ks = [...new Set(dates.map((d) => d.slice(0, 7)))].sort();
+  // Só chaves "yyyy-mm" de verdade: uma data corrompida ("20262-01-16") viraria
+  // "20262-0" e quebrava a formatação do gráfico.
+  const ks = [...new Set(dates.map((d) => d.slice(0, 7)))].filter((k) => /^\d{4}-\d{2}$/.test(k)).sort();
   return ks.slice(-12);
 }
 function MonthBars({ dates }: { dates: string[] }) {
@@ -1043,9 +1055,9 @@ function MonthBars({ dates }: { dates: string[] }) {
           <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
             <span className="text-[10px] tabular-nums">{counts[i]}</span>
             <div className="w-full rounded-t bg-primary hover:opacity-80" style={{ height: `${(counts[i] / max) * 100}%` }} />
-            <span className="text-[10px] text-muted-foreground">{format(new Date(k + "-01T00:00:00"), "MMM/yy", { locale: ptBR })}</span>
+            <span className="text-[10px] text-muted-foreground">{formatarData(k + "-01", "MMM/yy", k)}</span>
           </div>
-        </TooltipTrigger><TooltipContent>{counts[i]} em {format(new Date(k + "-01T00:00:00"), "MMMM yyyy", { locale: ptBR })}</TooltipContent></Tooltip>
+        </TooltipTrigger><TooltipContent>{counts[i]} em {formatarData(k + "-01", "MMMM yyyy", k)}</TooltipContent></Tooltip>
       ))}
     </div>
   );
@@ -1066,7 +1078,7 @@ function PlanVsDone({ acts }: { acts: Activity[] }) {
                 <div className="flex-1 rounded-t bg-slate-400" style={{ height: `${(plan[i] / max) * 100}%` }} />
                 <div className="flex-1 rounded-t bg-primary" style={{ height: `${(done[i] / max) * 100}%` }} />
               </div>
-              <span className="text-[10px] text-muted-foreground">{format(new Date(k + "-01T00:00:00"), "MMM/yy", { locale: ptBR })}</span>
+              <span className="text-[10px] text-muted-foreground">{formatarData(k + "-01", "MMM/yy", k)}</span>
             </div>
           </TooltipTrigger><TooltipContent>Planejado {plan[i]} · Realizado {done[i]}</TooltipContent></Tooltip>
         ))}
@@ -1091,7 +1103,7 @@ function Evolution({ acts }: { acts: Activity[] }) {
         <path d={path(real)} fill="none" className="stroke-primary" strokeWidth="2.5" />
         {real.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3.5" className="fill-primary"><title>{`${ks[i]}: realizado ${Math.round(v)}% · planejado ${Math.round(planned[i])}%`}</title></circle>)}
       </svg>
-      <div className="flex justify-between text-[10px] text-muted-foreground">{ks.map((k) => <span key={k}>{format(new Date(k + "-01T00:00:00"), "MMM/yy", { locale: ptBR })}</span>)}</div>
+      <div className="flex justify-between text-[10px] text-muted-foreground">{ks.map((k) => <span key={k}>{formatarData(k + "-01", "MMM/yy", k)}</span>)}</div>
     </div>
   );
 }

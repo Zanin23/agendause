@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ASSUNTOS_SUGERIDOS,
+  dataSegura,
   plannedDateFor,
   plannedDateForRange,
   TemplateContent,
@@ -126,8 +127,10 @@ export default function ScheduleNew() {
   }, [systemType, templates]);
 
   /** Desloca uma data ISO em N dias (ou null). Usado para reaproveitar as datas do padrão. */
-  const shiftDate = (iso: string | null, deltaDays: number) =>
-    !iso ? null : format(new Date(new Date(iso + "T00:00:00").getTime() + deltaDays * 86400000), "yyyy-MM-dd");
+  const shiftDate = (iso: string | null, deltaDays: number) => {
+    const d = dataSegura(iso);
+    return d ? format(new Date(d.getTime() + deltaDays * 86400000), "yyyy-MM-dd") : null;
+  };
 
   /** Copia fases, etapas, módulos e vínculos do cronograma padrão para um novo. */
   const copiarDoPadrao = async (): Promise<string> => {
