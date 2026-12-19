@@ -123,7 +123,7 @@ export default function SchedulePrint() {
 
   const totais = useMemo(() => {
     const itens = phases.flatMap((p) => p.items).filter((it) => it.status !== "not_applicable");
-    return { total: itens.length, done: itens.filter((it) => it.status === "done").length };
+    return { total: itens.length, done: itens.filter((it) => it.status === "done" || it.status === "validated").length };
   }, [phases]);
 
   if (!carregado) return <div className="p-10 text-sm text-muted-foreground">Carregando…</div>;

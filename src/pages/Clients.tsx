@@ -107,12 +107,12 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
     const built: ClientRow[] = scheduleList.map((s) => {
       const own = items.filter((it) => phaseToSchedule.get(it.phase_id) === s.id);
       const total = own.length;
-      const done = own.filter((it) => it.status === "done").length;
+      const done = own.filter((it) => it.status === "done" || it.status === "validated").length;
       let overdue = 0;
       let dueSoon = 0;
       let worstDelay = 0;
       own.forEach((it) => {
-        if (it.status === "done" || it.status === "not_applicable") return;
+        if (it.status === "done" || it.status === "validated" || it.status === "not_applicable") return;
         const d = parseDateOnly(it.planned_date);
         if (!d) return;
         const diff = daysBetween(today, d);

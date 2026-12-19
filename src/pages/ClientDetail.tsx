@@ -205,12 +205,12 @@ export default function ClientDetail() {
     today.setHours(0, 0, 0, 0);
     const items = phases.flatMap((p) => p.items);
     const total = items.length;
-    const done = items.filter((i) => i.status === "done").length;
+    const done = items.filter((i) => i.status === "done" || i.status === "validated").length;
     let overdue = 0;
     let dueSoon = 0;
     let worstDelay = 0;
     items.forEach((i) => {
-      if (i.status === "done" || i.status === "not_applicable") return;
+      if (i.status === "done" || i.status === "validated" || i.status === "not_applicable") return;
       const d = parseDateOnly(i.planned_date);
       if (!d) return;
       const diff = daysBetween(today, d);
@@ -707,7 +707,7 @@ export default function ClientDetail() {
           <div className="grid min-w-0 gap-2">
             {phases.map((p) => {
               const total = p.items.length;
-              const done = p.items.filter((i) => i.status === "done").length;
+              const done = p.items.filter((i) => i.status === "done" || i.status === "validated").length;
               const today = new Date();
               today.setHours(0, 0, 0, 0);
               return (
@@ -724,7 +724,7 @@ export default function ClientDetail() {
                     <div className="grid min-w-0 gap-1">
                       {p.items.map((it) => {
                         const d = parseDateOnly(it.planned_date);
-                        const late = it.status !== "done" && d && daysBetween(today, d) > 0;
+                        const late = it.status !== "done" && it.status !== "validated" && d && daysBetween(today, d) > 0;
                         return (
                           <div
                             key={it.id}
@@ -734,7 +734,7 @@ export default function ClientDetail() {
                           >
                             <span className="min-w-0 flex-1 truncate">{it.title}</span>
                             <span className="shrink-0 tabular-nums">
-                              {it.status === "done"
+                              {it.status === "done" || it.status === "validated"
                                 ? `Concluída ${
                                     it.done_date
                                       ? (() => {

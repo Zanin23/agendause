@@ -31,7 +31,7 @@ export function SchedulePauseControl({ schedule, items, canEdit, onChanged, part
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const open = useMemo(() => items.filter((i) => i.planned_date && dataSegura(i.planned_date) && i.status !== "done" && i.status !== "not_applicable"), [items]);
+  const open = useMemo(() => items.filter((i) => i.planned_date && dataSegura(i.planned_date) && i.status !== "done" && i.status !== "validated" && i.status !== "not_applicable"), [items]);
   const currentEnd = useMemo(() => open.reduce<Date | null>((m, i) => { const d = d0(i.planned_date!); return !m || d > m ? d : m; }, null), [open]);
   const pausedDays = schedule.paused_at ? Math.max(0, differenceInCalendarDays(new Date(), d0(schedule.paused_at))) : 0;
   const [newEnd, setNewEnd] = useState("");

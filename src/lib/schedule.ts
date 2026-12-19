@@ -111,6 +111,10 @@ export const STATUS_LABELS: Record<string, string> = {
   validated: "Validado",
 };
 
+/** Etapa concluída: status 'done' ou 'validated' (concluída e assinada pelo cliente). */
+export const estaConcluida = (status?: string | null) =>
+  status === "done" || status === "validated";
+
 export const STATUS_COLORS: Record<string, string> = {
   pending: "bg-muted text-foreground",
   in_progress: "bg-blue-500/15 text-blue-600 dark:text-blue-300",
@@ -336,7 +340,7 @@ export function planejarRemarcacao(
     .filter((i): i is { id: string; status: string | null; data: string } => !!i.data);
 
   const alvo = comData.filter(
-    (i) => opts.incluirConcluidos || (i.status !== "done" && i.status !== "not_applicable"),
+    (i) => opts.incluirConcluidos || (!estaConcluida(i.status) && i.status !== "not_applicable"),
   );
   const ignorados = items.length - alvo.length;
 

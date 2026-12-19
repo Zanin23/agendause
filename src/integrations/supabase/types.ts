@@ -789,6 +789,77 @@ export type Database = {
           },
         ]
       }
+      schedule_signature_links: {
+        Row: {
+          id: string
+          schedule_id: string
+          workspace_id: string | null
+          token: string
+          target_kind: string
+          target_ids: string[]
+          note: string | null
+          created_by: string | null
+          created_by_name: string | null
+          created_at: string
+          expires_at: string | null
+          revoked_at: string | null
+          signed_at: string | null
+          signer_name: string | null
+          signer_email: string | null
+          signature: string | null
+          signature_id: string | null
+          ip: string | null
+        }
+        Insert: {
+          id?: string
+          schedule_id: string
+          workspace_id?: string | null
+          token?: string
+          target_kind: string
+          target_ids?: string[]
+          note?: string | null
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+          expires_at?: string | null
+          revoked_at?: string | null
+          signed_at?: string | null
+          signer_name?: string | null
+          signer_email?: string | null
+          signature?: string | null
+          signature_id?: string | null
+          ip?: string | null
+        }
+        Update: {
+          id?: string
+          schedule_id?: string
+          workspace_id?: string | null
+          token?: string
+          target_kind?: string
+          target_ids?: string[]
+          note?: string | null
+          created_by?: string | null
+          created_by_name?: string | null
+          created_at?: string
+          expires_at?: string | null
+          revoked_at?: string | null
+          signed_at?: string | null
+          signer_name?: string | null
+          signer_email?: string | null
+          signature?: string | null
+          signature_id?: string | null
+          ip?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_signature_links_schedule_id_fkey"
+            columns: ["schedule_id"]
+            isOneToOne: false
+            referencedRelation: "implementation_schedules"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       schedule_signatures: {
         Row: {
           id: string
@@ -801,6 +872,7 @@ export type Database = {
           signature: string
           signed_at: string
           ip: string | null
+          link_id: string | null
           created_at: string
         }
         Insert: {
@@ -814,6 +886,7 @@ export type Database = {
           signature: string
           signed_at?: string
           ip?: string | null
+          link_id?: string | null
           created_at?: string
         }
         Update: {
@@ -827,6 +900,7 @@ export type Database = {
           signature?: string
           signed_at?: string
           ip?: string | null
+          link_id?: string | null
           created_at?: string
         }
         Relationships: []
@@ -1927,6 +2001,15 @@ export type Database = {
         }[]
       }
       get_schedule_by_token: { Args: { _token: string }; Returns: Json }
+      create_schedule_signature_link: {
+        Args: { _schedule_id: string; _target_kind: string; _target_ids: string[]; _note?: string | null }
+        Returns: Json
+      }
+      get_signature_link_by_token: { Args: { _token: string }; Returns: Json }
+      sign_signature_link: {
+        Args: { _token: string; _name: string; _email: string; _signature: string; _ip: string }
+        Returns: Json
+      }
       sign_schedule_receipt: {
         Args: { _token: string; _name: string; _email: string; _signature: string; _ip: string }
         Returns: boolean

@@ -225,15 +225,15 @@ export default function ScheduleVisual() {
       const matchesSearch = !term || item.title.toLocaleLowerCase("pt-BR").includes(term) || item.training?.title.toLocaleLowerCase("pt-BR").includes(term);
       if (!matchesSearch) return false;
       if (filter === "visits") return Boolean(item.training);
-      if (filter === "pending") return item.status !== "done" && item.status !== "not_applicable";
-      if (filter === "done") return item.status === "done";
+      if (filter === "pending") return item.status !== "done" && item.status !== "validated" && item.status !== "not_applicable";
+      if (filter === "done") return item.status === "done" || item.status === "validated";
       return true;
     });
   }, [filter, items, search]);
 
   const stats = useMemo(() => {
     const considered = items.filter((item) => item.status !== "not_applicable");
-    const done = considered.filter((item) => item.status === "done").length;
+    const done = considered.filter((item) => item.status === "done" || item.status === "validated").length;
     const visits = items.filter((item) => item.training);
     const upcoming = visits
       .filter((item) => item.training && isAfter(parseISO(item.training.scheduled_at), new Date()))
@@ -259,7 +259,7 @@ export default function ScheduleVisual() {
       const phaseItems = visibleItems.filter((item) => item.phase_id === phase.id);
       if (phaseItems.length === 0 && (filter !== "all" || search.trim())) return;
 
-      const done = allPhaseItems.filter((item) => item.status === "done").length;
+      const done = allPhaseItems.filter((item) => item.status === "done" || item.status === "validated").length;
       const applicable = allPhaseItems.filter((item) => item.status !== "not_applicable").length;
       const phaseProgress = applicable ? Math.round((done / applicable) * 100) : 0;
       const phaseNodeId = `phase-${phase.id}`;
@@ -285,7 +285,7 @@ export default function ScheduleVisual() {
 
       phaseItems.forEach((item, itemIndex) => {
         const planned = item.planned_date ? dataSegura(item.planned_date) : null;
-        const overdue = Boolean(planned && isAfter(new Date(), planned) && !isSameDay(new Date(), planned) && item.status !== "done" && item.status !== "not_applicable");
+        const overdue = Boolean(planned && isAfter(new Date(), planned) && !isSameDay(new Date(), planned) && item.status !== "done" && item.status !== "validated" && item.status !== "not_applicable");
         const itemNodeId = `item-${item.id}`;
         nextNodes.push({
           id: itemNodeId,
