@@ -22,12 +22,22 @@ export const HEALTH_BAR: Record<HealthLevel, string> = {
   done: "bg-primary",
 };
 
-/** Data local (sem fuso) a partir de "yyyy-mm-dd" */
+/**
+ * Data local (sem fuso) a partir de "yyyy-mm-dd".
+ * Devolve null quando a data não existe de verdade — inclui o ano digitado
+ * errado ("20262-01-16"), que virava um Date válido no ano 20262 e aparecia
+ * como "ano 20262" nas telas em vez de ser tratado como data inválida.
+ */
 export const parseDateOnly = (v?: string | null) => {
   if (!v) return null;
-  const [y, m, d] = v.slice(0, 10).split("-").map(Number);
+  const t = String(v).trim();
+  if (!/^\d{4}-\d{2}-\d{2}/.test(t)) return null;
+  const [y, m, d] = t.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d);
+  if (y < 1900 || y > 2200) return null;
+  const date = new Date(y, m - 1, d);
+  const real = date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
+  return real ? date : null;
 };
 
 export const daysBetween = (a: Date, b: Date) =>

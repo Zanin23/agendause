@@ -13,8 +13,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { CalendarClock, CalendarDays, CheckCircle2, Clock3, Search } from "lucide-react";
-import { format, isAfter, isSameDay, parseISO } from "date-fns";
-import { ptBR } from "date-fns/locale";
+import { isAfter, isSameDay, parseISO } from "date-fns";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/AppHeader";
 import { BackButton } from "@/components/BackButton";
@@ -22,7 +21,7 @@ import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { STATUS_COLORS, STATUS_LABELS, tituloDoCronograma } from "@/lib/schedule";
+import { STATUS_COLORS, STATUS_LABELS, dataSegura, formatarData, tituloDoCronograma } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "visits" | "pending" | "done";
@@ -65,8 +64,8 @@ type ScheduleNodeData = {
   overdue?: boolean;
 };
 
-const parseLocalDate = (value: string) => parseISO(`${value}T12:00:00`);
-const formatLocalDate = (value: string) => format(parseLocalDate(value), "dd MMM", { locale: ptBR });
+const parseLocalDate = (value: string) => dataSegura(value);
+const formatLocalDate = (value: string) => formatarData(value, "dd MMM", value);
 
 const ScheduleNode = ({ data }: NodeProps<ScheduleNodeData>) => {
   if (data.kind === "phase") {
@@ -131,7 +130,7 @@ const ScheduleNode = ({ data }: NodeProps<ScheduleNodeData>) => {
           <div className="rounded-md bg-primary/10 px-2.5 py-2">
             <div className="flex items-center justify-between gap-3 font-semibold text-primary">
               <span>Visita agendada</span>
-              <span>{format(parseISO(data.training.scheduled_at), "dd MMM · HH:mm", { locale: ptBR })}</span>
+              <span>{formatarData(data.training.scheduled_at, "dd MMM · HH:mm")}</span>
             </div>
             <div className="mt-1 truncate text-[11px] text-muted-foreground">{data.training.title}</div>
           </div>
@@ -285,7 +284,7 @@ export default function ScheduleVisual() {
       }
 
       phaseItems.forEach((item, itemIndex) => {
-        const planned = item.planned_date ? parseLocalDate(item.planned_date) : null;
+        const planned = item.planned_date ? dataSegura(item.planned_date) : null;
         const overdue = Boolean(planned && isAfter(new Date(), planned) && !isSameDay(new Date(), planned) && item.status !== "done" && item.status !== "not_applicable");
         const itemNodeId = `item-${item.id}`;
         nextNodes.push({
@@ -361,7 +360,7 @@ export default function ScheduleVisual() {
               <Button variant="outline" size="sm" onClick={() => navigate(`/treinamento/${stats.upcoming?.training?.id}`)}>
                 <CalendarClock />
                 <span className="hidden sm:inline">Próxima:</span>
-                {format(parseISO(stats.upcoming.training.scheduled_at), "dd/MM · HH:mm")}
+                {formatarData(stats.upcoming.training.scheduled_at, "dd/MM · HH:mm")}
               </Button>
             )}
           </div>

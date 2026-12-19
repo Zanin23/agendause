@@ -19,6 +19,7 @@ import {
   scheduleStatusVariant as statusVariant,
   tituloDoCronograma,
 } from "@/lib/schedule";
+import { parseDateOnly } from "@/lib/clientHealth";
 
 type Row = {
   id: string;
@@ -220,7 +221,7 @@ export default function Schedules() {
                         )}
                       </h3>
                       <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-3">
-                        <span>Início: {format(new Date(r.start_date), "d MMM yyyy", { locale: ptBR })}</span>
+                        <span>Início: {format(parseDateOnly(r.start_date) ?? new Date(r.start_date), "d MMM yyyy", { locale: ptBR })}</span>
                         {!ehCronogramaLivre(r) && (
                           <>
                             <span>Cadência: {r.cadence}</span>

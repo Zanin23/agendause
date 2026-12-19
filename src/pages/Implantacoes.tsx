@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { differenceInCalendarDays, format, isValid, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
   AlertTriangle,
@@ -180,8 +180,16 @@ const normalizarFases = (v?: unknown): [string, string][] =>
 
 const TIPOS = ["Nova implantação", "Reimplantação", "Migração Cloud", "Treinamento", "Suporte / ajustes", "Outro"];
 
-const dia = (iso?: string | null) => (iso ? format(parseISO(iso.slice(0, 10) + "T00:00:00"), "dd/MM/yyyy", { locale: ptBR }) : "—");
-const diaCurto = (iso?: string | null) => (iso ? format(parseISO(iso.slice(0, 10) + "T00:00:00"), "dd/MM", { locale: ptBR }) : "—");
+const dia = (iso?: string | null) => {
+  if (!iso) return "—";
+  const d = parseISO(iso.slice(0, 10) + "T00:00:00");
+  return isValid(d) ? format(d, "dd/MM/yyyy", { locale: ptBR }) : "—";
+};
+const diaCurto = (iso?: string | null) => {
+  if (!iso) return "—";
+  const d = parseISO(iso.slice(0, 10) + "T00:00:00");
+  return isValid(d) ? format(d, "dd/MM", { locale: ptBR }) : "—";
+};
 const linhas = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
 const texto = (arr?: string[] | null) => (arr || []).join("\n");
 

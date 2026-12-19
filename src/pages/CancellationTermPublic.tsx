@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { format } from "date-fns";
+import { format, isValid } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import {
   AlertTriangle,
@@ -49,8 +49,10 @@ type CancellationTerm = {
   void_reason: string | null;
 };
 
-const longDate = (value: string) =>
-  format(new Date(value), "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR });
+const longDate = (value: string) => {
+  const d = new Date(value);
+  return isValid(d) ? format(d, "EEEE, d 'de' MMMM 'de' yyyy", { locale: ptBR }) : "—";
+};
 
 const CancellationTermPublic = () => {
   const { token } = useParams();
@@ -290,13 +292,13 @@ const CancellationTermPublic = () => {
                 {term.schedule_start_date && (
                   <DocumentField
                     label="Início do cronograma"
-                    value={format(new Date(`${term.schedule_start_date}T00:00:00`), "d 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                    value={longDate(`${term.schedule_start_date}T00:00:00`)}
                   />
                 )}
                 {term.schedule_item_planned_date && (
                   <DocumentField
                     label="Data prevista da etapa"
-                    value={format(new Date(`${term.schedule_item_planned_date}T00:00:00`), "d 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                    value={longDate(`${term.schedule_item_planned_date}T00:00:00`)}
                   />
                 )}
               </dl>

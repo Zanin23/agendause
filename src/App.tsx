@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { WorkspaceProvider } from "@/hooks/useWorkspace";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 const CommandPalette = lazy(() =>
   import("@/components/CommandPalette").then(({ CommandPalette: Component }) => ({ default: Component })),
@@ -88,6 +89,7 @@ const App = () => (
         <AuthProvider>
           <WorkspaceProvider>
             <AuthenticatedCommandPalette />
+            <ErrorBoundary>
             <Suspense fallback={<PageLoading />}>
               <Routes>
                 <Route path="/auth" element={<Auth />} />
@@ -132,6 +134,7 @@ const App = () => (
                 <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
+            </ErrorBoundary>
           </WorkspaceProvider>
         </AuthProvider>
       </BrowserRouter>

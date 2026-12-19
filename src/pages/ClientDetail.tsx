@@ -347,7 +347,7 @@ export default function ClientDetail() {
             </h1>
             <div className="text-sm text-muted-foreground mt-1 flex flex-wrap gap-x-4">
               <span>
-                Início: {format(new Date(schedule.start_date + "T00:00:00"), "d MMM yyyy", { locale: ptBR })}
+                Início: {schedule.start_date ? format(parseDateOnly(schedule.start_date) ?? new Date(schedule.start_date), "d MMM yyyy", { locale: ptBR }) : "—"}
               </span>
               <span>Cadência: {schedule.cadence}</span>
               <span>Modalidade: {schedule.modality}</span>
@@ -737,7 +737,10 @@ export default function ClientDetail() {
                               {it.status === "done"
                                 ? `Concluída ${
                                     it.done_date
-                                      ? format(parseDateOnly(it.done_date)!, "dd/MM/yyyy")
+                                      ? (() => {
+                                          const fim = parseDateOnly(it.done_date);
+                                          return fim ? format(fim, "dd/MM/yyyy") : "—";
+                                        })()
                                       : ""
                                   }`
                                 : d

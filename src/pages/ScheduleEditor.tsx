@@ -2,7 +2,6 @@ import { publicUrl } from "@/lib/publicUrl";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { format } from "date-fns";
-import { ptBR } from "date-fns/locale";
 import {
   ArrowUp, ArrowDown, Plus, Trash2, Copy, Printer, Link2, Download, Save,
   ChevronDown, ChevronRight, CheckCircle2, Circle, Clock, Ban, CalendarClock, Settings2,
@@ -34,6 +33,7 @@ import {
   lerLinhasDeItens,
   tituloDoCronograma,
   remapearDatasPosteriores,
+  formatarData,
 } from "@/lib/schedule";
 import { 
   DropdownMenu, 
@@ -745,7 +745,7 @@ export default function ScheduleEditor() {
                 <span className="truncate">{nome}</span>
               </h1>
               <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
-                {format(new Date(schedule.start_date + "T00:00"), "d MMM yyyy", { locale: ptBR })}
+                {formatarData(schedule.start_date, "d MMM yyyy", schedule.start_date)}
                 {!livre && <> · {schedule.cadence} · {schedule.modality}</>}
               </p>
             </div>
@@ -841,7 +841,7 @@ export default function ScheduleEditor() {
           </div>
           {schedule.accepted_at && (
             <p className="text-xs text-emerald-600 dark:text-emerald-400">
-              ✓ Aceito por {schedule.accepted_by} em {format(new Date(schedule.accepted_at), "d MMM yyyy HH:mm", { locale: ptBR })}
+              ✓ Aceito por {schedule.accepted_by} em {formatarData(schedule.accepted_at, "d MMM yyyy HH:mm")}
             </p>
           )}
         </div>
@@ -1205,7 +1205,7 @@ export default function ScheduleEditor() {
                                 </span>
                                 {item.planned_date && (
                                   <span className="text-[11px] sm:text-xs text-muted-foreground tabular-nums">
-                                    {format(new Date(item.planned_date + "T00:00"), "d MMM", { locale: ptBR })}
+                                    {formatarData(item.planned_date, "d MMM", item.planned_date)}
                                   </span>
                                 )}
                                 {item.training_id && (() => {
@@ -1218,7 +1218,7 @@ export default function ScheduleEditor() {
                                   return (
                                     <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary">
                                       <CalendarDays className="h-3 w-3" />
-                                      {format(new Date(t.scheduled_at), "d MMM HH:mm", { locale: ptBR })}
+                                      {formatarData(t.scheduled_at, "d MMM HH:mm")}
                                     </span>
                                   );
                                 })()}
@@ -1328,7 +1328,7 @@ export default function ScheduleEditor() {
                                       <option value="">— Nenhuma visita vinculada —</option>
                                       {trainings.map((t) => (
                                         <option key={t.id} value={t.id}>
-                                          {format(new Date(t.scheduled_at), "d MMM yyyy HH:mm", { locale: ptBR })} · {t.title}{t.client ? ` — ${t.client}` : ""}
+                                          {formatarData(t.scheduled_at, "d MMM yyyy HH:mm")} · {t.title}{t.client ? ` — ${t.client}` : ""}
                                           {t.status === "concluido" ? " (finalizada)" : t.status === "cancelado" ? " (cancelada)" : ""}
                                         </option>
                                       ))}

@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  dataSegura,
   descreveDeslocamento,
   planejarRemarcacao,
   type ItemRemarcavel,
@@ -33,7 +34,10 @@ import {
    do que já aconteceu não é reescrito sem querer. Fim de semana cai na segunda.
 --------------------------------------------------------------------------- */
 
-const dBR = (iso: string) => format(new Date(iso + "T00:00:00"), "dd/MM/yyyy", { locale: ptBR });
+const dBR = (iso: string) => {
+  const d = dataSegura(iso);
+  return d ? format(d, "dd/MM/yyyy", { locale: ptBR }) : (iso || "—");
+};
 
 type Props = {
   open: boolean;
