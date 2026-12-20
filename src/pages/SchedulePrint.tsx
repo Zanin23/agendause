@@ -50,12 +50,14 @@ function fmtDate(value?: string | null, pattern = "dd/MM/yyyy") {
 
 /* Status da etapa no papel: cor de texto e de fundo, sem depender do tema. */
 const STATUS_PILL: Record<string, string> = {
-  done: "bg-emerald-100 text-emerald-800",
-  in_progress: "bg-sky-100 text-sky-800",
+  done: "bg-[#2563EB] text-white",
+  in_progress: "bg-[#2563EB] text-white",
   pending: "bg-red-100 text-red-800",
+  overdue: "bg-[#DC2626] text-white",
   blocked: "bg-red-100 text-red-800",
   rescheduled: "bg-amber-100 text-amber-900",
   not_applicable: "bg-gray-200 text-gray-700",
+  validated: "bg-[#16A34A] text-white",
 };
 
 /**

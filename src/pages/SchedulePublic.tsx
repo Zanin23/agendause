@@ -32,128 +32,38 @@ import { SEO } from "@/components/SEO";
 import logoAsset from "@/assets/logo-use-sistemas.png.asset.json";
 import { supabase } from "@/integrations/supabase/client";
 import { SignatureDialog, type SignatureInput } from "@/components/SignatureDialog";
+import { AVISO_FORA_DO_PRAZO, COR_AVISO, COR_VALIDADO } from "@/lib/prazos";
 
-type PublicItem = {
-  id: string;
-  position: number;
-  title: string;
-  planned_date: string | null;
-  done_date: string | null;
-  status: string;
-  delay_reason?: string | null;
-  description?: string | null;
-  notes?: string | null;
-  assignee?: string | null;
-  scheduled_date?: string | null;
-  approval_status?: string | null;
-  validated_at?: string | null;
-  validated_by?: string | null;
-  cancelled_at?: string | null;
-  cancelled_by?: string | null;
+// Cores fixas usadas no JSX (mesmos valores do relatorioPublico).
+const PENDING_SIGNATURE_COLOR = COR_AVISO;
+const VALIDATED_COLOR = COR_VALIDADO;
+
+// Início da semana corrente (segunda-feira, meia-noite local) — usado para a
+// obrigatoriedade semanal de confirmação de recebimento do cronograma.
+const startOfWeekMonday = (date: Date): Date => {
+  const base = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = base.getDay(); // 0=Dom … 6=Sáb
+  const diff = day === 0 ? -6 : 1 - day; // volta para segunda-feira
+  base.setDate(base.getDate() + diff);
+  return base;
 };
 
-type PublicPhase = {
-  id: string;
-  position: number;
-  title: string;
-  items: PublicItem[];
-};
-
-type PublicModule = {
-  id: string;
-  position: number;
-  title: string;
-  planned_start_date: string | null;
-  planned_end_date: string | null;
-  actual_end_date: string | null;
-  phase_ids: string[];
-  description?: string | null;
-  delay_reason?: string | null;
-  validated_at?: string | null;
-  validated_by?: string | null;
-  cancelled_at?: string | null;
-  cancelled_by?: string | null;
-};
-
-type ScheduleSignature = {
-  id: string;
-  kind: "receipt" | "item" | "module" | "cancellation";
-  ref_id: string | null;
-  ref_label: string | null;
-  signer_name: string | null;
-  signer_email: string | null;
-  signed_at: string | null;
-  signature: string | null;
-};
-
-type PublicScheduleData = {
-  schedule: {
-    client_name: string | null;
-    client_observation?: string | null;
-    kind?: string | null;
-    title?: string | null;
-    subject?: string | null;
-    status?: string | null;
-    start_date?: string | null;
-    updated_at?: string | null;
-    accepted_at?: string | null;
-    accepted_by?: string | null;
-  };
-  last_updated?: string | null;
-  receipt_signatures?: ScheduleSignature[];
-  signatures?: ScheduleSignature[];
-  phases?: PublicPhase[];
-  modules?: PublicModule[];
-};
-
-type ProgressState = "completed" | "in_progress" | "not_started" | "overdue" | "attention" | "validated";
-type Filter = "all" | "overdue" | "in_progress" | "completed";
-
-type PhaseView = PublicPhase & {
-  items: PublicItem[];
-  total: number;
-  done: number;
-  percent: number;
-  startDate: string | null;
-  endDate: string | null;
-  overdueItems: number;
-  attentionItems: number;
-  state: ProgressState;
-};
-
-type ModuleView = {
-  id: string;
-  title: string;
-  position: number;
-  phases: PhaseView[];
-  total: number;
-  done: number;
-  percent: number;
-  startDate: string | null;
-  endDate: string | null;
-  actualEndDate: string | null;
-  overdueItems: number;
-  attentionItems: number;
-  deadlineOverdue: boolean;
-  state: ProgressState;
-  validated_at?: string | null;
-  validated_by?: string | null;
-  cancelled_at?: string | null;
-  cancelled_by?: string | null;
-};
-
-// Cores semânticas fixas (independentes do tema), conforme definição do produto.
-const FIXED_STATUS: Record<ProgressState, { label: string; color: string; foreground: string }> = {
-  completed: { label: "Concluído", color: "#16A34A", foreground: "#022C15" },
-  in_progress: { label: "Em andamento", color: "#2563EB", foreground: "#FFFFFF" },
-  not_started: { label: "Não iniciado", color: "#64748B", foreground: "#FFFFFF" },
-  overdue: { label: "Atrasado", color: "#DC2626", foreground: "#FFFFFF" },
-  attention: { label: "Atenção", color: "#D97706", foreground: "#1C1917" },
-  validated: { label: "Validado", color: "#16A34A", foreground: "#022C15" },
-};
-
-// Âmbar fixo para "Pendente de assinatura" (selo e banner impeditivo).
-const PENDING_SIGNATURE_COLOR = "#D97706";
+import {
+  FIXED_STATUS,
+  dashboardData,
+  fixedStatusForTask,
+  isLateWarning,
+  isPendingSignature,
+  type Filter,
+  type ModuleView,
+  type PhaseView,
+  type ProgressState,
+  type PublicItem,
+  type PublicPhase,
+  type PublicModule,
+  type PublicScheduleData,
+  type ScheduleSignature,
+} from "@/lib/relatorioPublico";
 
 const dateOnly = (value?: string | null) => {
   if (!value) return null;
@@ -181,15 +91,6 @@ const maxDate = (values: Array<string | null | undefined>) => {
   return dates[dates.length - 1] ?? null;
 };
 
-// Início da semana corrente (segunda-feira, meia-noite local) — usado para a
-// obrigatoriedade semanal de confirmação de recebimento do cronograma.
-const startOfWeekMonday = (date: Date): Date => {
-  const base = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  const day = base.getDay(); // 0=Dom … 6=Sáb
-  const diff = day === 0 ? -6 : 1 - day; // volta para segunda-feira
-  base.setDate(base.getDate() + diff);
-  return base;
-};
 
 const signatureKindLabel = (kind: ScheduleSignature["kind"]): string => {
   switch (kind) {
@@ -200,246 +101,11 @@ const signatureKindLabel = (kind: ScheduleSignature["kind"]): string => {
   }
 };
 
-const isApplicable = (item: PublicItem) => item.status !== "not_applicable";
-const isLate = (item: PublicItem, today: string) =>
-  isApplicable(item) && item.status !== "done" && item.status !== "validated" && (
-    item.status === "overdue" || Boolean(item.planned_date && item.planned_date < today)
-  );
-
-/** Etapa concluída pela equipe, mas ainda aguardando a assinatura do cliente. */
-const isPendingSignature = (item: PublicItem) =>
-  item.status === "done" && !item.validated_at && !item.cancelled_at;
-
-const fixedStatusForTask = (item: PublicItem, today: string): ProgressState => {
-  if (item.status === "validated") return "validated";
-  if (item.status === "done") return "completed";
-  if (isLate(item, today)) return "overdue";
-  if (item.status === "blocked") return "attention";
-  if (item.status === "in_progress") return "in_progress";
-  return "not_started";
-};
-
-function phaseView(phase: PublicPhase, today: string): PhaseView {
-  const items = (phase.items ?? []).filter(isApplicable).sort((a, b) => a.position - b.position);
-  const done = items.filter((item) => item.status === "done" || item.status === "validated").length;
-  const total = items.length;
-  const overdueItems = items.filter((item) => isLate(item, today)).length;
-  const attentionItems = items.filter((item) => item.status === "blocked" && !isLate(item, today)).length;
-  const startDate = minDate(items.map((item) => item.planned_date));
-  const endDate = maxDate(items.map((item) => item.planned_date));
-  const allDone = total > 0 && done === total;
-  const pastPlannedEnd = Boolean(endDate && endDate < today && done < total);
-  const state: ProgressState = allDone
-    ? "completed"
-    : overdueItems > 0 || pastPlannedEnd
-      ? "overdue"
-      : attentionItems > 0
-        ? "attention"
-        : done > 0 || items.some((item) => item.status === "in_progress")
-          ? "in_progress"
-          : "not_started";
-
-  return {
-    ...phase,
-    items,
-    total,
-    done,
-    percent: total ? Math.round((done / total) * 100) : 0,
-    startDate,
-    endDate,
-    overdueItems,
-    attentionItems,
-    state,
-  };
-}
-
-function moduleView(
-  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date" | "validated_at" | "validated_by" | "cancelled_at" | "cancelled_by">,
-  phases: PhaseView[],
-  today: string,
-): ModuleView {
-  const items = phases.flatMap((phase) => phase.items);
-  const total = items.length;
-  const done = items.filter((item) => item.status === "done" || item.status === "validated").length;
-  const overdueItems = items.filter((item) => isLate(item, today)).length;
-  const attentionItems = items.filter((item) => item.status === "blocked" && !isLate(item, today)).length;
-  const startDate = source.planned_start_date ?? minDate(phases.map((phase) => phase.startDate));
-  const endDate = source.planned_end_date ?? maxDate(phases.map((phase) => phase.endDate));
-  const complete = total > 0 ? done === total : Boolean(source.actual_end_date);
-  const deadlineOverdue = Boolean(endDate && endDate < today && !complete);
-  const state: ProgressState = complete
-    ? "completed"
-    : overdueItems > 0 || deadlineOverdue || phases.some((phase) => phase.state === "overdue")
-      ? "overdue"
-      : attentionItems > 0
-        ? "attention"
-        : done > 0 || items.some((item) => item.status === "in_progress")
-          ? "in_progress"
-          : "not_started";
-
-  return {
-    ...source,
-    phases,
-    total,
-    done,
-    percent: total ? Math.round((done / total) * 100) : complete ? 100 : 0,
-    startDate,
-    endDate,
-    actualEndDate: source.actual_end_date,
-    overdueItems,
-    attentionItems,
-    deadlineOverdue,
-    state,
-  };
-}
-
-function dashboardData(data: PublicScheduleData, today: string) {
-  const phases = [...(data.phases ?? [])]
-    .sort((a, b) => a.position - b.position)
-    .map((phase) => phaseView(phase, today));
-  const phasesById = new Map(phases.map((phase) => [phase.id, phase]));
-  const sourceModules = [...(data.modules ?? [])].sort((a, b) => a.position - b.position);
-  const assignedPhaseIds = new Set(sourceModules.flatMap((module) => module.phase_ids ?? []));
-  let modules: ModuleView[];
-
-  if (sourceModules.length === 0) {
-    const phasesToShow = phases.filter((phase) => phase.total > 0);
-    modules = phasesToShow.length > 0
-      ? [
-          moduleView(
-            {
-              id: "plano-de-implantacao",
-              position: 0,
-              title: "Plano de implantação",
-              planned_start_date: null,
-              planned_end_date: null,
-              actual_end_date: null,
-            },
-            phasesToShow,
-            today,
-          ),
-        ]
-      : [];
-  } else {
-    modules = sourceModules.map((module) => {
-      const modulePhases = (module.phase_ids ?? [])
-        .map((phaseId) => phasesById.get(phaseId))
-        .filter((phase): phase is PhaseView => Boolean(phase && phase.total > 0));
-      return moduleView(module, modulePhases, today);
-    });
-
-    const unassigned = phases.filter((phase) => phase.total > 0 && !assignedPhaseIds.has(phase.id));
-    if (unassigned.length > 0) {
-      modules.push(
-        moduleView(
-          {
-            id: "outras-etapas",
-            position: Number.MAX_SAFE_INTEGER,
-            title: "Outras etapas",
-            planned_start_date: null,
-            planned_end_date: null,
-            actual_end_date: null,
-          },
-          unassigned,
-          today,
-        ),
-      );
-    }
-  }
-
-  const allItems = phases.flatMap((phase) => phase.items);
-  const totalTasks = allItems.length;
-  const completedTasks = allItems.filter((item) => item.status === "done" || item.status === "validated").length;
-  const overdueTasks = allItems.filter((item) => isLate(item, today));
-  const attentionTasks = allItems.filter((item) => item.status === "blocked" && !isLate(item, today));
-  const isComplete = totalTasks > 0
-    ? completedTasks === totalTasks
-    : data.schedule.status === "completed";
-  const completedModules = modules.filter((module) => module.state === "completed").length;
-  const overduePhases = phases.filter((phase) => phase.state === "overdue" && phase.overdueItems === 0);
-  const expiredModulesWithoutLateTasks = modules.filter(
-    (module) => module.deadlineOverdue && module.overdueItems === 0 && !module.phases.some((phase) => phase.state === "overdue"),
-  );
-  const delayedCount = overdueTasks.length + overduePhases.length + expiredModulesWithoutLateTasks.length;
-  const forecast = maxDate([
-    ...modules.map((module) => module.endDate),
-    ...allItems.map((item) => item.planned_date),
-  ]) ?? maxDate(modules.map((module) => module.actualEndDate));
-  const hasPlannedDates = Boolean(forecast || allItems.some((item) => item.planned_date));
-  const paused = data.schedule.status === "paused" || data.schedule.status === "waiting_client";
-  const overallPercent = isComplete ? 100 : totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
-
-  // Pendências de assinatura (etapas concluídas em espera + módulos concluídos em espera).
-  const pendingItems = allItems.filter(isPendingSignature);
-  const pendingModules = modules.filter(
-    (module) => module.state === "completed" && !module.validated_at && !module.cancelled_at,
-  );
-
-  let verdict: { tone: ProgressState; message: string };
-  if (isComplete) {
-    verdict = { tone: "completed", message: "Parabéns! Sua implantação foi 100% concluída." };
-  } else if (overdueTasks.length > 0) {
-    const count = overdueTasks.length;
-    verdict = {
-      tone: "overdue",
-      message: count === 1
-        ? "Atenção: existe 1 tarefa atrasada que precisa de acompanhamento."
-        : `Atenção: existem ${count} tarefas atrasadas que precisam de acompanhamento.`,
-    };
-  } else if (overduePhases.length > 0) {
-    const count = overduePhases.length;
-    verdict = {
-      tone: "overdue",
-      message: count === 1
-        ? "Atenção: existe 1 fase atrasada que precisa de acompanhamento."
-        : `Atenção: existem ${count} fases atrasadas que precisam de acompanhamento.`,
-    };
-  } else if (expiredModulesWithoutLateTasks.length > 0) {
-    const count = expiredModulesWithoutLateTasks.length;
-    verdict = {
-      tone: "overdue",
-      message: count === 1
-        ? "Atenção: 1 módulo passou da previsão e ainda tem etapas em aberto."
-        : `Atenção: ${count} módulos passaram da previsão e ainda têm etapas em aberto.`,
-    };
-  } else if (attentionTasks.length > 0) {
-    const count = attentionTasks.length;
-    verdict = {
-      tone: "attention",
-      message: count === 1
-        ? "Atenção: existe 1 tarefa que precisa de acompanhamento."
-        : `Atenção: existem ${count} tarefas que precisam de acompanhamento.`,
-    };
-  } else if (paused) {
-    verdict = { tone: "attention", message: "A implantação está em pausa no momento." };
-  } else if (hasPlannedDates) {
-    verdict = { tone: "completed", message: "Sua implantação está correndo bem e dentro do prazo previsto." };
-  } else if (data.schedule.status === "active" || data.schedule.status === "in_progress" || data.schedule.status === "accepted") {
-    verdict = { tone: "in_progress", message: "Sua implantação está em andamento. Acompanhe as etapas logo abaixo." };
-  } else {
-    verdict = { tone: "not_started", message: "Seu acompanhamento está pronto. Veja as etapas planejadas abaixo." };
-  }
-
-  return {
-    phases,
-    modules,
-    totalTasks,
-    completedTasks,
-    overdueTasks,
-    attentionTasks,
-    completedModules,
-    delayedCount,
-    forecast,
-    overallPercent,
-    isComplete,
-    verdict,
-    pendingItems,
-    pendingModules,
-  };
-}
-
 function StatusBadge({ state, label }: { state: ProgressState; label?: string }) {
-  const style = FIXED_STATUS[state];
+  // "Validado" usa o verde de assinatura; "Concluído" usa o azul de concluído.
+  const style = state === "validated"
+    ? { label: "Validado", color: VALIDATED_COLOR, foreground: "#022C15" }
+    : FIXED_STATUS[state];
   return (
     <span
       className="inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-none"
@@ -450,8 +116,23 @@ function StatusBadge({ state, label }: { state: ProgressState; label?: string })
   );
 }
 
+/** Aviso discreto em âmbar: etapa "Em andamento" que passou da data prevista. */
+function ForaDoPrazoHint({ className = "", compact = false }: { className?: string; compact?: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium leading-4 ${className}`}
+      style={{ backgroundColor: `${COR_AVISO}1F`, color: COR_AVISO, border: `1px solid ${COR_AVISO}66` }}
+      title="A tarefa está em andamento e passou da data prevista — segue em execução."
+    >
+      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      {compact ? "Fora do prazo" : AVISO_FORA_DO_PRAZO}
+    </span>
+  );
+}
+
 function ProgressBar({ percent, state, thick = false }: { percent: number; state: ProgressState; thick?: boolean }) {
   const safePercent = Math.min(100, Math.max(0, percent));
+  const color = state === "validated" ? VALIDATED_COLOR : FIXED_STATUS[state].color;
   return (
     <div
       className={`w-full overflow-hidden rounded-full bg-muted ${thick ? "h-3.5 sm:h-4" : "h-2"}`}
@@ -463,7 +144,7 @@ function ProgressBar({ percent, state, thick = false }: { percent: number; state
     >
       <div
         className="h-full rounded-full transition-[width] duration-500"
-        style={{ width: `${safePercent}%`, backgroundColor: FIXED_STATUS[state].color }}
+        style={{ width: `${safePercent}%`, backgroundColor: color }}
       />
     </div>
   );
@@ -500,26 +181,60 @@ function MetricCard({
   );
 }
 
-function phaseAlert(phase: PhaseView) {
+type AlertInfo = { tone: "overdue" | "warning" | "attention"; text: string };
+
+function phaseAlertInfo(phase: PhaseView): AlertInfo | null {
   if (phase.overdueItems > 0) {
-    return phase.overdueItems === 1 ? "1 tarefa atrasada" : `${phase.overdueItems} tarefas atrasadas`;
+    return {
+      tone: "overdue",
+      text: phase.overdueItems === 1 ? "1 tarefa atrasada" : `${phase.overdueItems} tarefas atrasadas`,
+    };
   }
-  if (phase.state === "overdue") return "Fase atrasada";
+  if (phase.state === "overdue") return { tone: "overdue", text: "Fase atrasada" };
+  if (phase.warningItems > 0) {
+    return {
+      tone: "warning",
+      text: phase.warningItems === 1
+        ? `1 tarefa em andamento ${AVISO_FORA_DO_PRAZO.toLowerCase()}`
+        : `${phase.warningItems} tarefas em andamento ${AVISO_FORA_DO_PRAZO.toLowerCase()}`,
+    };
+  }
   if (phase.attentionItems > 0) {
-    return phase.attentionItems === 1 ? "1 tarefa precisa de atenção" : `${phase.attentionItems} tarefas precisam de atenção`;
+    return {
+      tone: "attention",
+      text: phase.attentionItems === 1 ? "1 tarefa precisa de atenção" : `${phase.attentionItems} tarefas precisam de atenção`,
+    };
   }
   return null;
 }
 
-function moduleAlert(module: ModuleView) {
+function moduleAlertInfo(module: ModuleView): AlertInfo | null {
   if (module.overdueItems > 0) {
-    return module.overdueItems === 1 ? "1 tarefa atrasada" : `${module.overdueItems} tarefas atrasadas`;
+    return {
+      tone: "overdue",
+      text: module.overdueItems === 1 ? "1 tarefa atrasada" : `${module.overdueItems} tarefas atrasadas`,
+    };
   }
   const overduePhases = module.phases.filter((phase) => phase.state === "overdue").length;
-  if (overduePhases > 0) return overduePhases === 1 ? "1 fase atrasada" : `${overduePhases} fases atrasadas`;
-  if (module.deadlineOverdue || module.state === "overdue") return "Previsão de término ultrapassada";
+  if (overduePhases > 0) {
+    return { tone: "overdue", text: overduePhases === 1 ? "1 fase atrasada" : `${overduePhases} fases atrasadas` };
+  }
+  if (module.deadlineOverdue || module.state === "overdue") {
+    return { tone: "overdue", text: "Previsão de término ultrapassada" };
+  }
+  if (module.warningItems > 0) {
+    return {
+      tone: "warning",
+      text: module.warningItems === 1
+        ? `1 tarefa em andamento ${AVISO_FORA_DO_PRAZO.toLowerCase()}`
+        : `${module.warningItems} tarefas em andamento ${AVISO_FORA_DO_PRAZO.toLowerCase()}`,
+    };
+  }
   if (module.attentionItems > 0) {
-    return module.attentionItems === 1 ? "1 tarefa precisa de atenção" : `${module.attentionItems} tarefas precisam de atenção`;
+    return {
+      tone: "attention",
+      text: module.attentionItems === 1 ? "1 tarefa precisa de atenção" : `${module.attentionItems} tarefas precisam de atenção`,
+    };
   }
   return null;
 }
@@ -558,7 +273,7 @@ function ValidatedSeal({ at, by }: { at?: string | null; by?: string | null }) {
   return (
     <span
       className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-4"
-      style={{ backgroundColor: "#16A34A", color: "#022C15" }}
+      style={{ backgroundColor: VALIDATED_COLOR, color: "#022C15" }}
     >
       <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span>
@@ -605,8 +320,9 @@ function TaskRow({
   onCancel: (item: PublicItem) => void;
 }) {
   const state = fixedStatusForTask(item, today);
-  const iconColor = FIXED_STATUS[state].color;
+  const iconColor = state === "validated" ? VALIDATED_COLOR : FIXED_STATUS[state].color;
   const Icon = state === "completed" || state === "validated" ? CheckCircle2 : state === "in_progress" ? Clock3 : state === "not_started" ? Circle : AlertTriangle;
+  const emAndamentoAtrasada = isLateWarning(item, today);
   const statusLabel = state === "completed"
     ? "Concluída"
     : state === "validated"
@@ -625,9 +341,10 @@ function TaskRow({
     : item.planned_date
       ? `Prevista para ${formattedDate(item.planned_date)}`
       : "Data a definir";
-  const delayReason = state === "overdue" && item.delay_reason?.trim()
+  const delayReason = (state === "overdue" || emAndamentoAtrasada) && item.delay_reason?.trim()
     ? item.delay_reason.trim()
     : null;
+  const delayReasonLabel = state === "overdue" ? "Motivo do atraso:" : "Observação:";
   const pending = isPendingSignature(item);
   const cancelled = Boolean(item.cancelled_at);
   const validated = item.status === "validated";
@@ -638,12 +355,16 @@ function TaskRow({
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium leading-5 text-card-foreground">{item.title}</p>
         {delayReason && (
-          <p className="mt-2 inline-block max-w-full break-words rounded-md bg-[#DC2626] px-2.5 py-1.5 text-sm leading-5 text-white">
-            <span className="font-semibold">Motivo do atraso:</span> {delayReason}
+          <p
+            className={`mt-2 inline-block max-w-full break-words rounded-md px-2.5 py-1.5 text-sm leading-5 ${state === "overdue" ? "text-white" : ""}`}
+            style={state === "overdue" ? { backgroundColor: "#DC2626" } : { backgroundColor: `${COR_AVISO}1F`, color: COR_AVISO, border: `1px solid ${COR_AVISO}66` }}
+          >
+            <span className="font-semibold">{delayReasonLabel}</span> {delayReason}
           </p>
         )}
         <p className="mt-1 text-xs leading-4 text-muted-foreground">{dateLabel}</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
+          {emAndamentoAtrasada && <ForaDoPrazoHint />}
           {validated && <ValidatedSeal at={item.validated_at} by={item.validated_by} />}
           {cancelled && !validated && <CancelledSeal at={item.cancelled_at} by={item.cancelled_by} />}
           {pending && <PendingSeal />}
@@ -687,8 +408,10 @@ function PhaseCard({
   onCancel: (item: PublicItem) => void;
   onSignPhase: (phase: PhaseView) => void;
 }) {
-  const alert = phaseAlert(phase);
+  const alerta = phaseAlertInfo(phase);
+  const alertColor = alerta?.tone === "warning" ? COR_AVISO : alerta?.tone === "attention" ? COR_AVISO : FIXED_STATUS.overdue.color;
   const pendingItems = phase.items.filter(isPendingSignature);
+  const itemsEmAndamento = phase.items.filter((item) => item.status === "in_progress" && !item.cancelled_at).length;
   return (
     <AccordionItem value={phase.id} className="overflow-hidden rounded-xl border border-border bg-background">
       <AccordionTrigger className="gap-3 px-3 py-4 text-left hover:no-underline sm:px-4 [&>svg]:h-4 [&>svg]:w-4">
@@ -709,9 +432,15 @@ function PhaseCard({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{dateRangeLabel(phase.startDate, phase.endDate)}</span>
-            {alert && (
-              <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: FIXED_STATUS[phase.state].color }}>
-                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />{alert}
+            {itemsEmAndamento > 0 && phase.state !== "overdue" && (
+              <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: FIXED_STATUS.in_progress.color }}>
+                <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+                {itemsEmAndamento === 1 ? "1 tarefa em andamento" : `${itemsEmAndamento} tarefas em andamento`}
+              </span>
+            )}
+            {alerta && (
+              <span className="inline-flex items-center gap-1.5 font-semibold" style={{ color: alertColor }}>
+                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />{alerta.text}
               </span>
             )}
           </div>
@@ -757,7 +486,8 @@ function ModuleCard({
   onCancelItem: (item: PublicItem) => void;
   onSignPhase: (phase: PhaseView) => void;
 }) {
-  const alert = moduleAlert(module);
+  const alerta = moduleAlertInfo(module);
+  const alertColor = alerta?.tone === "overdue" ? FIXED_STATUS.overdue.color : COR_AVISO;
   const pending = module.state === "completed" && !module.validated_at && !module.cancelled_at;
   const cancelled = Boolean(module.cancelled_at);
   const validated = Boolean(module.validated_at);
@@ -786,10 +516,14 @@ function ModuleCard({
             <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />Previsão: {formattedDate(module.endDate) ?? "a definir"}</span>
           </div>
 
-          {alert && (
-            <p className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold leading-4"
-              style={{ backgroundColor: FIXED_STATUS[module.state].color, color: FIXED_STATUS[module.state].foreground }}>
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{alert}
+          {alerta && (
+            <p
+              className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold leading-4"
+              style={alerta.tone === "overdue"
+                ? { backgroundColor: FIXED_STATUS.overdue.color, color: FIXED_STATUS.overdue.foreground }
+                : { backgroundColor: `${COR_AVISO}1F`, color: COR_AVISO, border: `1px solid ${COR_AVISO}66` }}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{alerta.text}
             </p>
           )}
 
@@ -1443,11 +1177,21 @@ export default function SchedulePublic() {
     : dashboard.verdict.tone === "completed"
       ? "in_progress"
       : dashboard.verdict.tone;
+  const overallBadgeTone: ProgressState = dashboard.isComplete
+    ? "completed"
+    : dashboard.verdict.tone === "completed"
+      ? "validated"
+      : dashboard.verdict.tone;
   const overdueTaskCount = dashboard.overdueTasks.length;
-  const bannerTone: ProgressState = overdueTaskCount > 0 ? "overdue" : "completed";
+  const warningTaskCount = dashboard.warningTasks.length;
+  // Vermelho só para atraso crítico. Etapas "Em andamento" fora do prazo
+  // aparecem no máximo como aviso informativo em âmbar.
+  const bannerTone: ProgressState = overdueTaskCount > 0 ? "overdue" : warningTaskCount > 0 ? "attention" : "completed";
   const bannerMessage = overdueTaskCount > 0
     ? `Atenção: ${overdueTaskCount} ${overdueTaskCount === 1 ? "tarefa atrasada" : "tarefas atrasadas"}.`
-    : "Sua implantação está correndo bem e dentro do prazo previsto.";
+    : warningTaskCount > 0
+      ? `Aviso: ${warningTaskCount} ${warningTaskCount === 1 ? "tarefa em andamento passou" : "tarefas em andamento passaram"} da data prevista e ${warningTaskCount === 1 ? "segue" : "seguem"} em execução.`
+      : "Sua implantação está correndo bem e dentro do prazo previsto.";
   const clientObservation = schedule.client_observation?.trim();
 
   const pendingCount = dashboard.pendingItems.length + dashboard.pendingModules.length;
@@ -1564,7 +1308,7 @@ export default function SchedulePublic() {
           style={{ backgroundColor: FIXED_STATUS[bannerTone].color, color: FIXED_STATUS[bannerTone].foreground }}
           aria-live="polite"
         >
-          {overdueTaskCount > 0 ? (
+          {overdueTaskCount > 0 || warningTaskCount > 0 ? (
             <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
           ) : (
             <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
@@ -1575,6 +1319,11 @@ export default function SchedulePublic() {
             {overdueTaskCount > 0 && (
               <p className="mt-2 text-sm font-medium leading-5">
                 Verifique as tarefas marcadas abaixo para entender o porquê.
+              </p>
+            )}
+            {overdueTaskCount === 0 && warningTaskCount > 0 && (
+              <p className="mt-2 text-sm font-medium leading-5">
+                Elas seguem “Em andamento” — o aviso âmbar nas tarefas indica a data prevista ultrapassada.
               </p>
             )}
             {clientObservation && (
@@ -1591,8 +1340,8 @@ export default function SchedulePublic() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p id="progress-title" className="text-sm font-semibold text-muted-foreground">Progresso geral</p>
               <StatusBadge
-                state={overallProgressState}
-                label={dashboard.isComplete ? "Concluída" : dashboard.verdict.tone === "completed" ? "No prazo" : FIXED_STATUS[dashboard.verdict.tone].label}
+                state={overallBadgeTone}
+                label={dashboard.isComplete ? "Concluída" : dashboard.verdict.tone === "completed" ? "Tudo em dia" : FIXED_STATUS[dashboard.verdict.tone].label}
               />
             </div>
             <div className="mt-4 flex items-end gap-3">
@@ -1630,11 +1379,26 @@ export default function SchedulePublic() {
               icon={AlertTriangle}
               label="Itens em atraso"
               value={dashboard.delayedCount === 0 ? "" : String(dashboard.delayedCount)}
-              note={dashboard.delayedCount === 0 ? "nenhuma etapa passou da data prevista" : "tarefas, fases ou previsões vencidas"}
+              note={
+                dashboard.delayedCount > 0
+                  ? "tarefas, fases ou previsões vencidas"
+                  : warningTaskCount > 0
+                    ? "nenhum atraso crítico — há avisos em andamento"
+                    : "nenhuma etapa passou da data prevista"
+              }
               valueBadge={dashboard.delayedCount === 0
                 ? { state: "completed", label: "Nenhum atraso" }
                 : { state: "overdue", label: `${dashboard.delayedCount} ${dashboard.delayedCount === 1 ? "item" : "itens"}` }}
             />
+            {warningTaskCount > 0 && (
+              <MetricCard
+                icon={Clock3}
+                label="Em andamento fora do prazo"
+                value={String(warningTaskCount)}
+                note="seguem em execução, com aviso de data prevista"
+                valueBadge={{ state: "attention", label: `${warningTaskCount} ${warningTaskCount === 1 ? "aviso" : "avisos"}` }}
+              />
+            )}
           </div>
         </section>
 

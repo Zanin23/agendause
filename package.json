@@ -15,7 +15,9 @@
     "test:exclusao-itens-cronograma-sql": "node scripts/testes/exclusao-itens-cronograma-sql.mjs",
     "test:cascata-datas": "node scripts/testes/cascata-datas.mjs",
     "test:datas-seguras": "node scripts/testes/datas-seguras.mjs",
-    "test:links-assinatura-sql": "node scripts/testes/links-assinatura-sql.mjs"
+    "test:links-assinatura-sql": "node scripts/testes/links-assinatura-sql.mjs",
+    "test:status-em-andamento": "node scripts/testes/status-em-andamento.mjs",
+    "test:relatorio-publico": "node scripts/testes/relatorio-publico.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

@@ -37,6 +37,8 @@ type ModulePhase = { module_id: string; phase_id: string; position: number };
 type Activity = Item & {
   client: string; scheduleId: string; module: string; state: "done" | "late" | "progress" | "pending" | "cancelled";
   delay: number;
+  /** Em andamento que passou da data prevista: aviso âmbar, não atraso. */
+  lateWarning?: boolean;
 };
 
 type Filters = {
@@ -83,9 +85,10 @@ const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
 const STATE_LABEL: Record<Activity["state"], string> = { done: "Concluída", late: "Atrasada", progress: "Em andamento", pending: "Pendente", cancelled: "Cancelada" };
 const STATE_CLS: Record<Activity["state"], string> = {
-  done: "bg-sky-500/10 text-sky-800 dark:text-sky-400 border-sky-500/30",
+  // azul = Em andamento / Concluído; âmbar = aviso; vermelho = Atrasada
+  done: "bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/30",
   late: "bg-destructive/10 text-destructive border-destructive/30",
-  progress: "bg-amber-500/10 text-amber-800 dark:text-amber-400 border-amber-500/30",
+  progress: "bg-[#2563EB]/10 text-[#2563EB] border-[#2563EB]/30",
   pending: "bg-muted text-muted-foreground border-border",
   cancelled: "bg-muted text-muted-foreground border-border line-through",
 };
@@ -174,14 +177,18 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
     const sc = schedMap.get(ph.schedule_id); if (!sc) return [];
     const planned = pd(it.planned_date);
     let state: Activity["state"];
+    const pausado = ["paused", "waiting_client"].includes(sc.status);
+    const vencida = Boolean(planned && planned < today && !pausado);
+    // "Em andamento" tem prioridade sobre "Atrasada": só ganha o aviso de prazo.
     if (it.status === "done" || it.status === "validated") state = "done";
     else if (it.status === "not_applicable") state = "cancelled";
-    else if (planned && planned < today && !["paused", "waiting_client"].includes(sc.status)) state = "late";
     else if (it.status === "in_progress") state = "progress";
+    else if (vencida) state = "late";
     else state = "pending";
+    const lateWarning = it.status === "in_progress" && vencida;
     const end = it.status === "done" || it.status === "validated" ? pd(it.done_date) ?? today : today;
-    const delay = planned && state !== "cancelled" && (state === "done" || !["paused", "waiting_client"].includes(sc.status)) ? Math.max(0, diffDays(end, planned)) : 0;
-    return [{ ...it, client: sc.client_name, scheduleId: sc.id, module: ph.title, state, delay }];
+    const delay = planned && state !== "cancelled" && (state === "done" || !pausado) ? Math.max(0, diffDays(end, planned)) : 0;
+    return [{ ...it, client: sc.client_name, scheduleId: sc.id, module: ph.title, state, delay, lateWarning }];
   }), [items, phaseMap, schedMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const acceptSet = useMemo(() => {
@@ -513,7 +520,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
                   <HBars data={(Object.keys(PH_LABEL) as ProjHealth[]).map((h) => ({ label: PH_LABEL[h], value: projStats.filter((p) => p.h === h).length, cls: PH_BAR[h], onClick: () => quick({ projectStatus: h }, "implantacoes") }))} />
                 </Panel>
                 <Panel title="Atividades por status">
-                  <HBars data={(["done", "progress", "pending", "late"] as const).map((s) => ({ label: STATE_LABEL[s], value: valid.filter((a) => a.state === s).length, cls: { done: "bg-sky-500", progress: "bg-amber-500", pending: "bg-slate-400", late: "bg-destructive" }[s], onClick: () => s === "late" ? setTab("atividades") : quick({ activityStatus: s }, "cronograma") }))} />
+                  <HBars data={(["done", "progress", "pending", "late"] as const).map((s) => ({ label: STATE_LABEL[s], value: valid.filter((a) => a.state === s).length, cls: { done: "bg-[#2563EB]", progress: "bg-[#2563EB]", pending: "bg-slate-400", late: "bg-destructive" }[s], onClick: () => s === "late" ? setTab("atividades") : quick({ activityStatus: s }, "cronograma") }))} />
                 </Panel>
               </div>
               <section className="space-y-3">
@@ -673,7 +680,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
               <div className="space-y-4">
                 <div className="grid lg:grid-cols-2 gap-4">
                   <Panel title="Pendências por responsável"><HBars data={owners.map((o) => ({ label: o, value: list.filter((a) => pendOwner(a) === o).length, cls: "bg-primary" }))} /></Panel>
-                  <Panel title="Pendências por status"><HBars data={(["late", "progress", "pending"] as const).map((s) => ({ label: STATE_LABEL[s], value: list.filter((a) => a.state === s).length, cls: s === "late" ? "bg-destructive" : s === "progress" ? "bg-amber-500" : "bg-slate-400", onClick: () => quick({ activityStatus: s }) }))} /></Panel>
+                  <Panel title="Pendências por status"><HBars data={(["late", "progress", "pending"] as const).map((s) => ({ label: STATE_LABEL[s], value: list.filter((a) => a.state === s).length, cls: s === "late" ? "bg-destructive" : s === "progress" ? "bg-[#2563EB]" : "bg-slate-400", onClick: () => quick({ activityStatus: s }) }))} /></Panel>
                 </div>
                 <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} className="accent-primary" />Somente vencidas</label>
                 <ActTable acts={list} showPriority />
@@ -967,7 +974,18 @@ function ActTable({ acts, showPriority, compact }: { acts: Activity[]; showPrior
             {!compact && <td className="px-3 py-2 whitespace-nowrap">{a.client}</td>}
             <td className="px-3 py-2 text-muted-foreground">{a.module}</td><td className="px-3 py-2 font-medium">{a.title}</td>
             <td className="px-3 py-2">{a.assignee || "—"}</td><td className="px-3 py-2 tabular-nums">{fmt(a.planned_date)}</td><td className="px-3 py-2 tabular-nums">{fmt(a.done_date)}</td>
-            <td className="px-3 py-2"><Badge variant="outline" className={STATE_CLS[a.state]}>{STATE_LABEL[a.state]}</Badge></td>
+            <td className="px-3 py-2">
+              <Badge variant="outline" className={STATE_CLS[a.state]}>{STATE_LABEL[a.state]}</Badge>
+              {a.lateWarning && (
+                <span
+                  className="ml-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  style={{ backgroundColor: "#D977061F", color: "#D97706", border: "1px solid #D9770666" }}
+                  title="Tarefa em andamento que passou da data prevista"
+                >
+                  Fora do prazo
+                </span>
+              )}
+            </td>
             <td className={`px-3 py-2 tabular-nums ${a.delay ? "text-destructive font-medium" : "text-muted-foreground"}`}>{a.delay ? `${a.delay} d` : "—"}</td>
             {showPriority && <td className="px-3 py-2"><Badge variant="outline" className={PH_CLS[pt]}>{pl}</Badge></td>}
           </tr>

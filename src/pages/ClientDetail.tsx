@@ -214,7 +214,9 @@ export default function ClientDetail() {
       const d = parseDateOnly(i.planned_date);
       if (!d) return;
       const diff = daysBetween(today, d);
+      // "Em andamento" fora do prazo é só aviso: não conta como atraso crítico.
       if (diff > 0) {
+        if (i.status === "in_progress") return;
         overdue += 1;
         worstDelay = Math.max(worstDelay, diff);
       } else if (diff >= -7) dueSoon += 1;
@@ -724,15 +726,21 @@ export default function ClientDetail() {
                     <div className="grid min-w-0 gap-1">
                       {p.items.map((it) => {
                         const d = parseDateOnly(it.planned_date);
-                        const late = it.status !== "done" && it.status !== "validated" && d && daysBetween(today, d) > 0;
+                        // "Em andamento" fora do prazo = aviso âmbar; atraso (vermelho) só para o resto em aberto.
+                        const vencida = Boolean(d && daysBetween(today, d) > 0);
+                        const late = it.status !== "done" && it.status !== "validated" && it.status !== "not_applicable" && vencida && it.status !== "in_progress";
+                        const lateWarning = it.status === "in_progress" && vencida;
                         return (
                           <div
                             key={it.id}
                             className={`flex min-w-0 items-center justify-between gap-3 text-xs rounded-lg px-2 py-1.5 ${
-                              late ? "bg-destructive/10 text-destructive" : "text-muted-foreground"
+                              late ? "bg-destructive/10 text-destructive" : lateWarning ? "bg-amber-500/10 text-amber-700 dark:text-amber-400" : "text-muted-foreground"
                             }`}
                           >
-                            <span className="min-w-0 flex-1 truncate">{it.title}</span>
+                            <span className="min-w-0 flex-1 truncate">
+                              {it.title}
+                              {lateWarning && <span className="ml-1.5 font-medium" title="Tarefa em andamento que passou da data prevista">· fora do prazo</span>}
+                            </span>
                             <span className="shrink-0 tabular-nums">
                               {it.status === "done" || it.status === "validated"
                                 ? `Concluída ${

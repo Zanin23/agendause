@@ -735,5 +735,61 @@ conferir("concluir o cronograma fecha a etapa em aberto", itemD.rows[0].status =
 const itemA = await db.query("select status::text as status from public.schedule_items where id = $1", [ITEM_A]);
 conferir("…e não mexe na etapa já validada por assinatura", itemA.rows[0].status === "validated", itemA.rows[0].status);
 
+/* ---------- 13) atraso ignora "Em andamento" (migração 20261220090000) ---------- */
+const migracaoAtraso = ler("supabase/migrations/20261220090000_atraso_ignora_em_andamento.sql");
+await db.exec(migracaoAtraso);
+await db.exec(migracaoAtraso); // idempotente
+console.log("\n· migração do atraso que ignora 'Em andamento': publicada (2x, idempotente)\n");
+
+const CRONO_EM_ANDAMENTO = "abababab-1111-4111-8111-abababababab";
+const FASE_EA = "cdcdcdcd-2222-4222-8222-cdcdcdcdcdcd";
+const ITEM_EA = "efefefef-3333-4333-8333-efefefefefef";
+const ITEM_EA_PENDENTE = "fafafafa-4444-4444-8444-fafafafafafa";
+await db.exec(`
+insert into public.implementation_schedules (id, owner_id, client_name, start_date, status, workspace_id)
+values ('${CRONO_EM_ANDAMENTO}', '${ADMIN}', 'Cliente Em Andamento', current_date - 30, 'active', '${WORKSPACE}');
+insert into public.schedule_phases (id, schedule_id, workspace_id, position, title)
+values ('${FASE_EA}', '${CRONO_EM_ANDAMENTO}', '${WORKSPACE}', 0, 'Cadastros básicos');
+insert into public.schedule_items (id, phase_id, workspace_id, position, title, planned_date, status) values
+  ('${ITEM_EA}', '${FASE_EA}', '${WORKSPACE}', 0, 'Em andamento vencida', current_date - 5, 'in_progress'),
+  ('${ITEM_EA_PENDENTE}', '${FASE_EA}', '${WORKSPACE}', 1, 'Pendente vencida', current_date - 5, 'pending');
+`);
+await db.exec("select public.rel_sincronizar_agenda()");
+
+const visaoEA = await db.query(
+  "select itens_total, itens_concluidos, itens_abertos, itens_atrasados, status_text from public.vw_relatorio_implantacoes where schedule_id = $1",
+  [CRONO_EM_ANDAMENTO],
+);
+conferir(
+  "etapa 'in_progress' vencida NÃO conta como atrasada na view do relatório",
+  visaoEA.rows[0].itens_atrasados === 1,
+  `atrasados: ${visaoEA.rows[0].itens_atrasados} (esperado só a pendente)`,
+);
+conferir(
+  "o texto do relatório não chama a etapa em andamento de atrasada",
+  /1 atrasado\(s\)/.test(visaoEA.rows[0].status_text || ""),
+  visaoEA.rows[0].status_text,
+);
+const docEA = await db.query("select dados from public.documentos where id = public.rel_id_documento('Cliente Em Andamento')");
+conferir(
+  "o relatório sincronizado também só conta a pendente como atrasada",
+  /1 atrasado\(s\)/.test(docEA.rows[0]?.dados?.statusText || ""),
+  docEA.rows[0]?.dados?.statusText,
+);
+
+// E quando só há etapa em andamento vencida, nada de "atrasado(s)"
+await db.exec(`update public.schedule_items set status = 'done' where id = '${ITEM_EA_PENDENTE}'`);
+// p_forcar_status = true: a agenda é dona do texto/status do relatório
+await db.exec("select public.rel_sincronizar_agenda(null, true)");
+const visaoSoAndamento = await db.query(
+  "select itens_atrasados, status_text from public.vw_relatorio_implantacoes where schedule_id = $1",
+  [CRONO_EM_ANDAMENTO],
+);
+conferir(
+  "só com etapa em andamento vencida: itens_atrasados = 0 e sem 'atrasado(s)' no texto",
+  visaoSoAndamento.rows[0].itens_atrasados === 0 && !/atrasado/.test(visaoSoAndamento.rows[0].status_text || ""),
+  `atrasados: ${visaoSoAndamento.rows[0].itens_atrasados} · texto: ${visaoSoAndamento.rows[0].status_text}`,
+);
+
 console.log(falhas === 0 ? "\n✔ Todos os testes passaram." : `\n✖ ${falhas} teste(s) falharam.`);
 process.exit(falhas === 0 ? 0 : 1);

@@ -36,6 +36,7 @@ import {
   daysBetween,
   parseDateOnly,
 } from "@/lib/clientHealth";
+import { emAndamento } from "@/lib/prazos";
 
 type ClientRow = {
   scheduleId: string;
@@ -116,7 +117,9 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
         const d = parseDateOnly(it.planned_date);
         if (!d) return;
         const diff = daysBetween(today, d);
+        // "Em andamento" fora do prazo é só aviso: não conta como atraso crítico.
         if (diff > 0) {
+          if (emAndamento(it.status)) return;
           overdue += 1;
           worstDelay = Math.max(worstDelay, diff);
         } else if (diff >= -7) {

@@ -117,8 +117,10 @@ export const estaConcluida = (status?: string | null) =>
 
 export const STATUS_COLORS: Record<string, string> = {
   pending: "bg-muted text-foreground",
-  in_progress: "bg-blue-500/15 text-blue-600 dark:text-blue-300",
-  done: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
+  // Regras visuais fixas: azul = Em andamento / Concluído; verde = Validado;
+  // âmbar = aviso/reagendado; vermelho = Atrasado.
+  in_progress: "bg-[#2563EB] text-white",
+  done: "bg-[#2563EB] text-white",
   overdue: "bg-[#DC2626] text-white",
   blocked: "bg-red-500/15 text-red-600 dark:text-red-300",
   rescheduled: "bg-amber-500/15 text-amber-600 dark:text-amber-300",
