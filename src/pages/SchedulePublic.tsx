@@ -54,6 +54,7 @@ import {
   fixedStatusForTask,
   isLateWarning,
   isPendingSignature,
+  isSignatureDismissed,
   type Filter,
   type ModuleView,
   type PhaseView,
@@ -346,14 +347,23 @@ function TaskRow({
     : null;
   const delayReasonLabel = state === "overdue" ? "Motivo do atraso:" : "Observação:";
   const pending = isPendingSignature(item);
+  const dismissed = isSignatureDismissed(item);
   const cancelled = Boolean(item.cancelled_at);
   const validated = item.status === "validated";
+  // Observação geral da tarefa (campo "Observações" do cronograma), exibida
+  // logo abaixo do nome — separada do motivo do atraso (delay_reason).
+  const observacao = item.notes?.trim() || null;
 
   return (
     <li className="flex items-start gap-3 py-3 first:pt-4 last:pb-1">
       <Icon className="mt-0.5 h-4 w-4 shrink-0" style={{ color: iconColor }} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium leading-5 text-card-foreground">{item.title}</p>
+        {observacao && (
+          <p className="mt-1 whitespace-pre-line break-words text-xs leading-5 text-muted-foreground">
+            <span className="font-semibold text-foreground">Observação:</span> {observacao}
+          </p>
+        )}
         {delayReason && (
           <p
             className={`mt-2 inline-block max-w-full break-words rounded-md px-2.5 py-1.5 text-sm leading-5 ${state === "overdue" ? "text-white" : ""}`}
@@ -368,7 +378,12 @@ function TaskRow({
           {validated && <ValidatedSeal at={item.validated_at} by={item.validated_by} />}
           {cancelled && !validated && <CancelledSeal at={item.cancelled_at} by={item.cancelled_by} />}
           {pending && <PendingSeal />}
-          {!cancelled && !validated && pending && (
+          {dismissed && (
+            <span className="text-[11px] leading-4 text-muted-foreground">
+              Pendência de assinatura dispensada
+            </span>
+          )}
+          {!cancelled && !validated && (pending || dismissed) && (
             <button
               type="button"
               onClick={() => onSign(item)}
@@ -410,7 +425,7 @@ function PhaseCard({
 }) {
   const alerta = phaseAlertInfo(phase);
   const alertColor = alerta?.tone === "warning" ? COR_AVISO : alerta?.tone === "attention" ? COR_AVISO : FIXED_STATUS.overdue.color;
-  const pendingItems = phase.items.filter(isPendingSignature);
+  const pendingItems = phase.items.filter((item) => isPendingSignature(item) || isSignatureDismissed(item));
   const itemsEmAndamento = phase.items.filter((item) => item.status === "in_progress" && !item.cancelled_at).length;
   return (
     <AccordionItem value={phase.id} className="overflow-hidden rounded-xl border border-border bg-background">
@@ -446,7 +461,7 @@ function PhaseCard({
           </div>
           {pendingItems.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <PendingSeal />
+              {pendingItems.some((item) => isPendingSignature(item)) && <PendingSeal />}
               <button
                 type="button"
                 onClick={() => onSignPhase(phase)}
@@ -488,7 +503,21 @@ function ModuleCard({
 }) {
   const alerta = moduleAlertInfo(module);
   const alertColor = alerta?.tone === "overdue" ? FIXED_STATUS.overdue.color : COR_AVISO;
-  const pending = module.state === "completed" && !module.validated_at && !module.cancelled_at;
+  // "Plano de implantação" / "Outras etapas" são agrupamentos sintéticos do
+  // relatório, não módulos cadastrados: não têm assinatura nem dispensa.
+  const moduloSintetico = module.id === "plano-de-implantacao" || module.id === "outras-etapas";
+  const pending =
+    !moduloSintetico &&
+    module.state === "completed" &&
+    !module.validated_at &&
+    !module.cancelled_at &&
+    !module.signature_dismissed_at;
+  const dismissed =
+    !moduloSintetico &&
+    module.state === "completed" &&
+    !module.validated_at &&
+    !module.cancelled_at &&
+    Boolean(module.signature_dismissed_at);
   const cancelled = Boolean(module.cancelled_at);
   const validated = Boolean(module.validated_at);
   return (
@@ -527,12 +556,17 @@ function ModuleCard({
             </p>
           )}
 
-          {(validated || cancelled || pending) && (
+          {(validated || cancelled || pending || dismissed) && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {validated && <ValidatedSeal at={module.validated_at} by={module.validated_by} />}
               {cancelled && !validated && <CancelledSeal at={module.cancelled_at} by={module.cancelled_by} />}
               {pending && <PendingSeal />}
-              {!cancelled && !validated && pending && (
+              {dismissed && (
+                <span className="text-[11px] leading-4 text-muted-foreground">
+                  Pendência de assinatura dispensada
+                </span>
+              )}
+              {!cancelled && !validated && (pending || dismissed) && (
                 <button
                   type="button"
                   onClick={() => onSignModule(module)}
@@ -1107,7 +1141,11 @@ export default function SchedulePublic() {
   const openSignItem = (item: PublicItem) => setDialog({ kind: "item", id: item.id });
   const openCancelItem = (item: PublicItem) => setDialog({ kind: "cancel-item", id: item.id });
   const openSignPhase = (phase: PhaseView) => {
-    const ids = phase.items.filter(isPendingSignature).map((i) => i.id);
+    // Inclui pendências normais e as que foram dispensadas (o fluxo de
+    // assinatura não é desligado pela dispensa).
+    const ids = phase.items
+      .filter((i) => isPendingSignature(i) || isSignatureDismissed(i))
+      .map((i) => i.id);
     if (ids.length === 0) return;
     setDialog({ kind: "phase", ids, phaseId: phase.id });
   };

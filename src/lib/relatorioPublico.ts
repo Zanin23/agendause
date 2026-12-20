@@ -34,6 +34,8 @@ export type PublicItem = {
   validated_by?: string | null;
   cancelled_at?: string | null;
   cancelled_by?: string | null;
+  /** Pendência de assinatura anterior dispensada pela equipe (não exige assinatura). */
+  signature_dismissed_at?: string | null;
 };
 
 export type PublicPhase = {
@@ -57,6 +59,8 @@ export type PublicModule = {
   validated_by?: string | null;
   cancelled_at?: string | null;
   cancelled_by?: string | null;
+  /** Pendência de assinatura anterior dispensada pela equipe (não exige assinatura). */
+  signature_dismissed_at?: string | null;
 };
 
 export type ScheduleSignature = {
@@ -128,6 +132,7 @@ export type ModuleView = {
   validated_by?: string | null;
   cancelled_at?: string | null;
   cancelled_by?: string | null;
+  signature_dismissed_at?: string | null;
 };
 
 
@@ -165,9 +170,20 @@ export const isLate = (item: PublicItem, today: string) => atrasadaCritica(item,
 /** Etapa "Em andamento" que passou da data prevista: continua em andamento, com aviso âmbar. */
 export const isLateWarning = (item: PublicItem, today: string) => emAndamentoForaDoPrazo(item, today);
 
+/**
+ * Pendência de assinatura já dispensada pela equipe ("Dispensar pendências
+ * anteriores"): a etapa concluída não exige mais assinatura e deixa de
+ * aparecer no alerta impeditivo do overview. Não inventa assinatura nenhuma.
+ */
+export const isSignatureDismissed = (item: PublicItem) =>
+  item.status === "done" && !item.validated_at && !item.cancelled_at && Boolean(item.signature_dismissed_at);
+
 /** Etapa concluída pela equipe, mas ainda aguardando a assinatura do cliente. */
 export const isPendingSignature = (item: PublicItem) =>
-  item.status === "done" && !item.validated_at && !item.cancelled_at;
+  item.status === "done" &&
+  !item.validated_at &&
+  !item.cancelled_at &&
+  !item.signature_dismissed_at;
 
 export const fixedStatusForTask = (item: PublicItem, today: string): ProgressState => {
   if (item.status === "validated") return "validated";
@@ -222,7 +238,7 @@ export function phaseView(phase: PublicPhase, today: string): PhaseView {
 }
 
 export function moduleView(
-  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date" | "validated_at" | "validated_by" | "cancelled_at" | "cancelled_by">,
+  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date" | "validated_at" | "validated_by" | "cancelled_at" | "cancelled_by" | "signature_dismissed_at">,
   phases: PhaseView[],
   today: string,
 ): ModuleView {
@@ -350,9 +366,17 @@ export function dashboardData(data: PublicScheduleData, today: string) {
   const overallPercent = isComplete ? 100 : totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
   // Pendências de assinatura (etapas concluídas em espera + módulos concluídos em espera).
+  // Módulos sintéticos ("Plano de implantação" / "Outras etapas") não são
+  // módulos de verdade: não têm assinatura nem dispensa possível.
+  const MODULOS_SINTETICOS = new Set(["plano-de-implantacao", "outras-etapas"]);
   const pendingItems = allItems.filter(isPendingSignature);
   const pendingModules = modules.filter(
-    (module) => module.state === "completed" && !module.validated_at && !module.cancelled_at,
+    (module) =>
+      module.state === "completed" &&
+      !MODULOS_SINTETICOS.has(module.id) &&
+      !module.validated_at &&
+      !module.cancelled_at &&
+      !module.signature_dismissed_at,
   );
 
   let verdict: { tone: ProgressState; message: string };

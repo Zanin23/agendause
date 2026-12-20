@@ -5,6 +5,8 @@ import {
   fixedStatusForTask,
   isLate,
   isLateWarning,
+  isPendingSignature,
+  isSignatureDismissed,
   phaseView,
 } from "../../src/lib/relatorioPublico.ts";
 
@@ -179,6 +181,69 @@ teste("módulo inteiro em andamento fora do prazo: só aviso âmbar no card do m
   assert.equal(d.modules[0].state, "in_progress");
   assert.equal(d.overdueTasks.length, 0);
   assert.equal(d.verdict.tone, "attention");
+});
+
+teste("pendência de assinatura antiga dispensada some do alerta (não bloqueia o relatório)", () => {
+  const dados = agenda([
+    {
+      id: "f1",
+      position: 0,
+      title: "Fase 1",
+      items: [
+        item("feita", "done", "2026-12-01", { done_date: "2026-12-01", signature_dismissed_at: "2026-12-19T10:00:00Z" }),
+      ],
+    },
+  ]);
+  const d = dashboardData(dados, HOJE);
+  assert.equal(d.pendingItems.length, 0);
+  assert.equal(d.pendingModules.length, 0);
+  assert.equal(isPendingSignature(d.phases[0].items[0]), false);
+  assert.equal(isSignatureDismissed(d.phases[0].items[0]), true);
+});
+
+teste("nova etapa concluída depois da dispensa volta a gerar pendência de assinatura", () => {
+  const dados = agenda([
+    {
+      id: "f1",
+      position: 0,
+      title: "Fase 1",
+      items: [
+        item("antiga", "done", "2026-12-01", { done_date: "2026-12-01", signature_dismissed_at: "2026-12-19T10:00:00Z" }),
+        item("nova", "done", "2026-12-19", { done_date: "2026-12-19" }),
+      ],
+    },
+  ]);
+  const d = dashboardData(dados, HOJE);
+  assert.equal(d.pendingItems.length, 1);
+  assert.equal(d.pendingItems[0].id, "nova");
+});
+
+teste("módulo finalizado com assinatura dispensada não entra nas pendências", () => {
+  const dados = agenda(
+    [{ id: "f1", position: 0, title: "Fase 1", items: [item("a", "done", "2026-12-01", { done_date: "2026-12-01" })] }],
+    [
+      {
+        id: "m1",
+        position: 0,
+        title: "Módulo 1",
+        planned_start_date: "2026-11-01",
+        planned_end_date: "2026-12-01",
+        actual_end_date: "2026-12-01",
+        phase_ids: ["f1"],
+        signature_dismissed_at: "2026-12-19T10:00:00Z",
+      },
+    ],
+  );
+  const d = dashboardData(dados, HOJE);
+  assert.equal(d.pendingModules.length, 0);
+});
+
+teste("etapa concluída com observação mantém o texto disponível para o relatório", () => {
+  const it = item("obs", "done", "2026-12-01", {
+    done_date: "2026-12-01",
+    notes: "  Conferido com o cliente na visita.  ",
+  });
+  assert.equal(it.notes.trim(), "Conferido com o cliente na visita.");
 });
 
 console.log(`\nRelatório público: ${passou} cenário(s) passaram.`);
