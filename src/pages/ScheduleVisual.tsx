@@ -13,7 +13,7 @@ import ReactFlow, {
 } from "reactflow";
 import "reactflow/dist/style.css";
 import { CalendarClock, CalendarDays, CheckCircle2, Clock3, Search } from "lucide-react";
-import { isAfter, isSameDay, parseISO } from "date-fns";
+import { format, isAfter, isSameDay, parseISO } from "date-fns";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/AppHeader";
 import { BackButton } from "@/components/BackButton";
@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { STATUS_COLORS, STATUS_LABELS, dataSegura, formatarData, tituloDoCronograma } from "@/lib/schedule";
+import { AVISO_FORA_DO_PRAZO, COR_AVISO, atrasadaCritica, emAndamentoForaDoPrazo } from "@/lib/prazos";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "visits" | "pending" | "done";
@@ -62,6 +63,8 @@ type ScheduleNodeData = {
   doneDate?: string | null;
   training?: Training | null;
   overdue?: boolean;
+  /** Em andamento com data prevista vencida: aviso âmbar, não atraso. */
+  lateWarning?: boolean;
 };
 
 const parseLocalDate = (value: string) => dataSegura(value);
@@ -115,6 +118,15 @@ const ScheduleNode = ({ data }: NodeProps<ScheduleNodeData>) => {
         {data.overdue && (
           <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-destructive">
             Atrasada
+          </span>
+        )}
+        {data.lateWarning && (
+          <span
+            className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+            style={{ backgroundColor: `${COR_AVISO}1F`, color: COR_AVISO, border: `1px solid ${COR_AVISO}66` }}
+            title="Tarefa em andamento que passou da data prevista"
+          >
+            {AVISO_FORA_DO_PRAZO}
           </span>
         )}
       </div>
@@ -285,7 +297,12 @@ export default function ScheduleVisual() {
 
       phaseItems.forEach((item, itemIndex) => {
         const planned = item.planned_date ? dataSegura(item.planned_date) : null;
-        const overdue = Boolean(planned && isAfter(new Date(), planned) && !isSameDay(new Date(), planned) && item.status !== "done" && item.status !== "validated" && item.status !== "not_applicable");
+        // "Em andamento" nunca aparece como atrasada: vira só aviso de prazo.
+        const todayIso = format(new Date(), "yyyy-MM-dd");
+        const overdue =
+          Boolean(planned && isAfter(new Date(), planned) && !isSameDay(new Date(), planned)) &&
+          atrasadaCritica(item, todayIso);
+        const lateWarning = emAndamentoForaDoPrazo(item, todayIso);
         const itemNodeId = `item-${item.id}`;
         nextNodes.push({
           id: itemNodeId,
@@ -298,6 +315,7 @@ export default function ScheduleVisual() {
             doneDate: item.done_date,
             training: item.training,
             overdue,
+            lateWarning,
           },
           position: { x: currentX, y: itemStartY + itemIndex * itemGapY },
           draggable: false,

@@ -44,6 +44,11 @@ type Props = {
   clientName: string;
   target: LinkTarget | null;
   onCreated?: (link: LinkCriado) => void;
+  /**
+   * Quando informado (ex.: botão "Gerar / Copiar link" da tarefa ou do módulo),
+   * o link é gerado e a mensagem pronta já vai para a área de transferência.
+   */
+  copiarAoGerar?: boolean;
 };
 
 /* ---------------------------------------------------------------------------
@@ -53,7 +58,7 @@ type Props = {
    assinatura. Gerar um link novo para o mesmo alvo substitui o anterior ainda
    não assinado.
 --------------------------------------------------------------------------- */
-export function SignatureLinkDialog({ open, onOpenChange, scheduleId, clientName, target, onCreated }: Props) {
+export function SignatureLinkDialog({ open, onOpenChange, scheduleId, clientName, target, onCreated, copiarAoGerar = false }: Props) {
   const [nota, setNota] = useState("");
   const [gerando, setGerando] = useState(false);
   const [criado, setCriado] = useState<LinkCriado | null>(null);
@@ -103,7 +108,20 @@ export function SignatureLinkDialog({ open, onOpenChange, scheduleId, clientName
     }
     setCriado(link);
     onCreated?.(link);
-    toast.success("Link de assinatura gerado");
+    if (copiarAoGerar) {
+      const novaUrl = linkAssinaturaUrl(link.token);
+      const msg = mensagemWhatsApp({
+        cliente: clientName,
+        titulo: target.titulo,
+        tipo: link.target_kind,
+        observacao: link.note,
+        url: novaUrl,
+      });
+      const copiou = await copiarTexto(msg);
+      toast.success(copiou ? "Link de assinatura gerado e copiado" : "Link de assinatura gerado");
+    } else {
+      toast.success("Link de assinatura gerado");
+    }
   };
 
   const copiarLink = async () => {
@@ -127,7 +145,7 @@ export function SignatureLinkDialog({ open, onOpenChange, scheduleId, clientName
           <DialogHeader>
             <div className="flex items-center gap-2">
               <FileSignature className="h-4 w-4 shrink-0" style={{ color: COR_VALIDADO }} aria-hidden="true" />
-              <DialogTitle>Link direto de assinatura</DialogTitle>
+              <DialogTitle>Gerar / Copiar link de assinatura</DialogTitle>
             </div>
             <DialogDescription>
               {alvoLabel}: <strong className="font-semibold text-foreground">{target?.titulo || "—"}</strong>

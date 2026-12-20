@@ -17,6 +17,7 @@ import { PhaseDateShiftDialog } from "@/components/PhaseDateShiftDialog";
 import { SignatureLinkDialog, type LinkTarget } from "@/components/SignatureLinkDialog";
 import { estaConcluida } from "@/lib/schedule";
 import { assinaturaPendente, COR_PENDENTE_ASSINATURA } from "@/lib/signatureLinks";
+import { AVISO_FORA_DO_PRAZO, COR_AVISO, emAndamento, passouDaDataPrevista } from "@/lib/prazos";
 import { ClipboardList, ListChecks, ClipboardCheck, Layers, BarChart3 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { supabase } from "@/integrations/supabase/client";
@@ -216,6 +217,9 @@ export default function ScheduleEditor() {
     toast.success("Visita finalizada — etapa concluída");
     await load();
   };
+
+  /** Data de hoje (yyyy-mm-dd) para avaliar prazo das etapas em andamento. */
+  const hojeIso = format(new Date(), "yyyy-MM-dd");
 
   const progress = useMemo(() => {
     const items = phases.flatMap((p) => p.items).filter((i) => i.status !== "not_applicable");
@@ -1193,7 +1197,7 @@ export default function ScheduleEditor() {
                             onClick={() => abrirLinkParaLote(phase)}
                             title="Gerar um link para o cliente assinar todas as etapas selecionadas"
                           >
-                            <Stamp className="h-3.5 w-3.5" /> Enviar para assinatura ({selecionadosParaAssinatura(phase).length})
+                            <Stamp className="h-3.5 w-3.5" /> Gerar link em lote ({selecionadosParaAssinatura(phase).length})
                           </Button>
                           <Button
                             variant="destructive"
@@ -1277,6 +1281,16 @@ export default function ScheduleEditor() {
                                 <span className={`text-[10px] px-2 py-0.5 rounded ${STATUS_COLORS[item.status]}`}>
                                   {STATUS_LABELS[item.status]}
                                 </span>
+                                {emAndamento(item.status) && !item.cancelled_at && passouDaDataPrevista(item.planned_date, hojeIso) && (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium"
+                                    style={{ backgroundColor: `${COR_AVISO}1F`, color: COR_AVISO, border: `1px solid ${COR_AVISO}66` }}
+                                    title="Tarefa em andamento que passou da data prevista — segue em andamento, não é atraso"
+                                  >
+                                    <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    {AVISO_FORA_DO_PRAZO}
+                                  </span>
+                                )}
                                 {assinaturaPendente(item) && (
                                   <span
                                     className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold"
@@ -1399,7 +1413,7 @@ export default function ScheduleEditor() {
                                       type="button"
                                       onClick={() => setLinkTarget({ kind: "item", ids: [item.id], titulo: item.title || "Etapa" })}
                                     >
-                                      <Stamp className="h-3.5 w-3.5 shrink-0" /> Gerar link de assinatura
+                                      <Stamp className="h-3.5 w-3.5 shrink-0" /> Gerar / Copiar link de assinatura
                                     </Button>
                                   )}
                                 </div>
@@ -1520,6 +1534,7 @@ export default function ScheduleEditor() {
           scheduleId={schedule.id}
           clientName={schedule.client_name}
           target={linkTarget}
+          copiarAoGerar
         />
       )}
 
@@ -1757,7 +1772,7 @@ function ModulesPanel({
                         title="Gerar um link para o cliente assinar a finalização deste módulo"
                       >
                         <Stamp className="h-4 w-4 shrink-0" />
-                        <span className="hidden sm:inline ml-1.5">Link de assinatura</span>
+                        <span className="hidden sm:inline ml-1.5">Gerar / Copiar link do módulo</span>
                       </Button>
                       <Button
                         variant="ghost"
