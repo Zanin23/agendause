@@ -16,7 +16,7 @@ import { ScheduleStatusControl } from "@/components/ScheduleStatusControl";
 import { PhaseDateShiftDialog } from "@/components/PhaseDateShiftDialog";
 import { SignatureLinkDialog, type LinkTarget } from "@/components/SignatureLinkDialog";
 import { estaConcluida } from "@/lib/schedule";
-import { assinaturaPendente, COR_PENDENTE_ASSINATURA } from "@/lib/signatureLinks";
+import { assinaturaDispensada, assinaturaPendente, COR_PENDENTE_ASSINATURA } from "@/lib/signatureLinks";
 import { AVISO_FORA_DO_PRAZO, COR_AVISO, emAndamento, passouDaDataPrevista } from "@/lib/prazos";
 import { ClipboardList, ListChecks, ClipboardCheck, Layers, BarChart3 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -61,6 +61,7 @@ type Item = {
   training_id: string | null;
   validated_at?: string | null; validated_by?: string | null;
   cancelled_at?: string | null; cancelled_by?: string | null;
+  signature_dismissed_at?: string | null;
 };
 type Phase = { id: string; schedule_id: string; position: number; title: string; description: string | null; items: Item[] };
 type Schedule = {
@@ -83,6 +84,7 @@ type Module = {
   delay_reason: string | null;
   validated_at?: string | null; validated_by?: string | null;
   cancelled_at?: string | null; cancelled_by?: string | null;
+  signature_dismissed_at?: string | null;
   /** Ids das fases deste módulo (pode haver fase em mais de um módulo). */
   phase_ids: string[];
 };
@@ -111,6 +113,9 @@ export default function ScheduleEditor() {
   const [autoRemarcar, setAutoRemarcar] = useState(true);
   /** Alvo do diálogo "Link direto de assinatura" (etapa, lote ou módulo). */
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
+  /** Modal de confirmação "Dispensar pendências de assinatura anteriores". */
+  const [dispensarAberto, setDispensarAberto] = useState(false);
+  const [dispensando, setDispensando] = useState(false);
 
   const load = async () => {
     if (!id) return;
@@ -651,6 +656,52 @@ export default function ScheduleEditor() {
       (it) => ids.includes(it.id) && it.status !== "not_applicable" && !it.cancelled_at && !it.validated_at,
     );
   };
+  /** Pendências de assinatura existentes AGORA (etapas 'done' e módulos finalizados). */
+  const pendenciasDeAssinatura = useMemo(() => {
+    const itens = phases.flatMap((p) => p.items).filter((it) => assinaturaPendente(it));
+    const mods = modules.filter((m) => {
+      if (m.validated_at || m.cancelled_at || m.signature_dismissed_at) return false;
+      const itensDoModulo = phases
+        .filter((p) => m.phase_ids.includes(p.id))
+        .flatMap((p) => p.items)
+        .filter((it) => it.status !== "not_applicable");
+      if (itensDoModulo.length === 0) return Boolean(m.actual_end_date);
+      return itensDoModulo.every((it) => estaConcluida(it.status));
+    });
+    return { itens, modulos: mods, total: itens.length + mods.length };
+  }, [phases, modules]);
+
+  /**
+   * Dispensa as pendências de assinatura que já existem (até este clique).
+   * Não desliga o fluxo: etapas concluídas / módulos finalizados DEPOIS
+   * continuam gerando pendência normalmente.
+   */
+  const dispensarPendenciasDeAssinatura = async () => {
+    if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
+    if (!schedule) return;
+    setDispensando(true);
+    try {
+      const { data, error } = await supabase.rpc("dismiss_schedule_signature_pending", {
+        _schedule_id: schedule.id,
+      });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      const r = (data || {}) as { items?: number; modules?: number; total?: number };
+      const total = r.total ?? ((r.items || 0) + (r.modules || 0));
+      toast.success(
+        total === 0
+          ? "Nenhuma pendência de assinatura para dispensar"
+          : `${total} pendência(s) de assinatura anterior(es) dispensada(s)`,
+      );
+      setDispensarAberto(false);
+      await load();
+    } finally {
+      setDispensando(false);
+    }
+  };
+
   const abrirLinkParaLote = (phase: Phase) => {
     const itens = selecionadosParaAssinatura(phase);
     if (itens.length === 0) {
@@ -808,6 +859,18 @@ export default function ScheduleEditor() {
             {canEdit && (
               <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => setColarAberto(true)}>
                 <ClipboardPaste className="h-4 w-4" /> <span className="hidden sm:inline">Colar lista</span>
+              </Button>
+            )}
+            {canEdit && pendenciasDeAssinatura.total > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="px-2 sm:px-3"
+                onClick={() => setDispensarAberto(true)}
+                title="Dispensar as pendências de assinatura antigas (já existentes). Novas etapas concluídas continuam gerando pendência."
+              >
+                <Stamp className="h-4 w-4" />
+                <span className="hidden sm:inline">Dispensar pendências anteriores ({pendenciasDeAssinatura.total})</span>
               </Button>
             )}
             {canEdit && (
@@ -1301,6 +1364,14 @@ export default function ScheduleEditor() {
                                     Aguardando assinatura
                                   </span>
                                 )}
+                                {assinaturaDispensada(item) && (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                    title="Pendência de assinatura anterior dispensada pela equipe"
+                                  >
+                                    Assinatura dispensada
+                                  </span>
+                                )}
                                 {open ? <ChevronDown className="h-4 w-4 text-muted-foreground ml-auto" /> : <ChevronRight className="h-4 w-4 text-muted-foreground ml-auto" />}
                               </button>
                             </div>
@@ -1402,7 +1473,9 @@ export default function ScheduleEditor() {
                                   ) : (
                                     <p className="text-xs leading-5 text-muted-foreground">
                                       {item.status === "done"
-                                        ? "Etapa concluída — aguardando a assinatura do cliente."
+                                        ? assinaturaDispensada(item)
+                                          ? "Etapa concluída — pendência de assinatura anterior dispensada. Um novo link ainda pode ser gerado."
+                                          : "Etapa concluída — aguardando a assinatura do cliente."
                                         : "Gere um link para o cliente assinar esta etapa (ou marque a etapa como concluída antes)."}
                                     </p>
                                   )}
@@ -1537,6 +1610,60 @@ export default function ScheduleEditor() {
           copiarAoGerar
         />
       )}
+
+      <Dialog open={dispensarAberto} onOpenChange={(o) => !dispensando && setDispensarAberto(o)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Dispensar pendências anteriores de assinatura</DialogTitle>
+            <DialogDescription>
+              Isso limpa apenas as pendências de assinatura que já existem neste momento. O fluxo de assinatura
+              continua valendo: etapas concluídas ou módulos finalizados depois de agora continuam gerando
+              pendência até o cliente assinar.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1 text-sm">
+            <div
+              className="rounded-lg border px-3 py-2.5 text-xs leading-5"
+              style={{
+                borderColor: `${COR_PENDENTE_ASSINATURA}66`,
+                backgroundColor: `${COR_PENDENTE_ASSINATURA}14`,
+              }}
+            >
+              <p className="font-semibold text-foreground">
+                {pendenciasDeAssinatura.total === 0
+                  ? "Nenhuma pendência de assinatura encontrada neste momento."
+                  : `${pendenciasDeAssinatura.total} pendência(s) serão dispensadas:`}
+              </p>
+              {pendenciasDeAssinatura.total > 0 && (
+                <p className="mt-1 text-muted-foreground">
+                  {pendenciasDeAssinatura.itens.length} etapa(s) concluída(s) aguardando assinatura
+                  {pendenciasDeAssinatura.modulos.length > 0
+                    ? ` · ${pendenciasDeAssinatura.modulos.length} módulo(s) finalizado(s) aguardando assinatura`
+                    : ""}
+                  .
+                </p>
+              )}
+            </div>
+            <p className="text-xs leading-5 text-muted-foreground">
+              As pendências dispensadas somem do alerta e deixam de bloquear o relatório público, mas
+              <strong className="text-foreground"> não</strong> viram assinatura do cliente e
+              <strong className="text-foreground"> não</strong> desativam a assinatura para o futuro.
+              Se quiser, ainda é possível gerar um link de assinatura para essas etapas.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDispensarAberto(false)} disabled={dispensando}>
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => void dispensarPendenciasDeAssinatura()}
+              disabled={dispensando || pendenciasDeAssinatura.total === 0}
+            >
+              {dispensando ? "Dispensando…" : "Dispensar pendências anteriores"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ColarListaDialog
         open={colarAberto}
@@ -1796,6 +1923,10 @@ function ModulesPanel({
                     Validado{m.validated_by ? ` por ${m.validated_by}` : ""}
                     {m.validated_at ? ` · ${new Date(m.validated_at).toLocaleDateString("pt-BR")}` : ""}
                   </span>
+                ) : m.signature_dismissed_at ? (
+                  <p className="text-xs text-muted-foreground">
+                    Pendência de assinatura anterior dispensada — um novo link ainda pode ser gerado.
+                  </p>
                 ) : (
                   <p className="text-xs text-muted-foreground">Aguardando a assinatura do cliente.</p>
                 )}

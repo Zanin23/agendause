@@ -23,8 +23,26 @@ export const assinaturaPendente = (item?: {
   status?: string | null;
   validated_at?: string | null;
   cancelled_at?: string | null;
+  signature_dismissed_at?: string | null;
 } | null) =>
-  Boolean(item) && item!.status === "done" && !item!.validated_at && !item!.cancelled_at;
+  Boolean(item) &&
+  item!.status === "done" &&
+  !item!.validated_at &&
+  !item!.cancelled_at &&
+  !item!.signature_dismissed_at;
+
+/** Pendência de assinatura antiga que a equipe dispensou de propósito. */
+export const assinaturaDispensada = (item?: {
+  status?: string | null;
+  validated_at?: string | null;
+  cancelled_at?: string | null;
+  signature_dismissed_at?: string | null;
+} | null) =>
+  Boolean(item) &&
+  item!.status === "done" &&
+  !item!.validated_at &&
+  !item!.cancelled_at &&
+  Boolean(item!.signature_dismissed_at);
 
 /** Endereço público da página de assinatura do link. */
 export const linkAssinaturaUrl = (token: string) => publicUrl(`/assinatura/${token}`);

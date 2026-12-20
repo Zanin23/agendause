@@ -722,6 +722,7 @@ export type Database = {
           validated_by: string | null
           cancelled_at: string | null
           cancelled_by: string | null
+          signature_dismissed_at: string | null
         }
         Insert: {
           assignee?: string | null
@@ -743,6 +744,7 @@ export type Database = {
           validated_by?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          signature_dismissed_at?: string | null
         }
         Update: {
           assignee?: string | null
@@ -764,6 +766,7 @@ export type Database = {
           validated_by?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          signature_dismissed_at?: string | null
         }
         Relationships: [
           {
@@ -970,6 +973,7 @@ export type Database = {
           validated_by: string | null
           cancelled_at: string | null
           cancelled_by: string | null
+          signature_dismissed_at: string | null
         }
         Insert: {
           created_at?: string
@@ -987,6 +991,7 @@ export type Database = {
           validated_by?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          signature_dismissed_at?: string | null
         }
         Update: {
           created_at?: string
@@ -1004,6 +1009,7 @@ export type Database = {
           validated_by?: string | null
           cancelled_at?: string | null
           cancelled_by?: string | null
+          signature_dismissed_at?: string | null
         }
         Relationships: [
           {
@@ -2001,6 +2007,7 @@ export type Database = {
         }[]
       }
       get_schedule_by_token: { Args: { _token: string }; Returns: Json }
+      dismiss_schedule_signature_pending: { Args: { _schedule_id: string }; Returns: Json }
       create_schedule_signature_link: {
         Args: { _schedule_id: string; _target_kind: string; _target_ids: string[]; _note?: string | null }
         Returns: Json
