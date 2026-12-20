@@ -861,15 +861,26 @@ export default function ScheduleEditor() {
                 <ClipboardPaste className="h-4 w-4" /> <span className="hidden sm:inline">Colar lista</span>
               </Button>
             )}
-            {canEdit && pendenciasDeAssinatura.total > 0 && (
+            {canEdit && (
               <Button
-                variant="ghost"
+                variant={pendenciasDeAssinatura.total > 0 ? "secondary" : "ghost"}
                 size="sm"
                 className="px-2 sm:px-3"
+                disabled={pendenciasDeAssinatura.total === 0}
                 onClick={() => setDispensarAberto(true)}
-                title="Dispensar as pendências de assinatura antigas (já existentes). Novas etapas concluídas continuam gerando pendência."
+                title={
+                  pendenciasDeAssinatura.total > 0
+                    ? "Dispensar as pendências de assinatura antigas (já existentes). Novas etapas concluídas continuam gerando pendência."
+                    : "Nenhuma pendência de assinatura para dispensar neste momento."
+                }
+                style={
+                  pendenciasDeAssinatura.total > 0
+                    ? { backgroundColor: `${COR_PENDENTE_ASSINATURA}1F`, color: COR_PENDENTE_ASSINATURA, border: `1px solid ${COR_PENDENTE_ASSINATURA}66` }
+                    : undefined
+                }
               >
                 <Stamp className="h-4 w-4" />
+                <span className="sm:hidden">Dispensar ({pendenciasDeAssinatura.total})</span>
                 <span className="hidden sm:inline">Dispensar pendências anteriores ({pendenciasDeAssinatura.total})</span>
               </Button>
             )}
@@ -933,6 +944,52 @@ export default function ScheduleEditor() {
             )}
           </div>
         </div>
+
+        {/* Alerta de pendências de assinatura antigas (dispensa manual) */}
+        {pendenciasDeAssinatura.total > 0 && (
+          <section
+            className="flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 sm:px-4"
+            style={{
+              backgroundColor: `${COR_PENDENTE_ASSINATURA}14`,
+              border: `1px solid ${COR_PENDENTE_ASSINATURA}66`,
+            }}
+            aria-live="polite"
+          >
+            <AlertTriangle
+              className="h-4 w-4 shrink-0"
+              style={{ color: COR_PENDENTE_ASSINATURA }}
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1 basis-52 text-xs leading-5 sm:text-sm">
+              <p className="font-semibold text-foreground">
+                {pendenciasDeAssinatura.total} {pendenciasDeAssinatura.total === 1 ? "pendência" : "pendências"} de assinatura{" "}
+                {pendenciasDeAssinatura.total === 1 ? "anterior" : "anteriores"}
+              </p>
+              <p className="text-muted-foreground">
+                {pendenciasDeAssinatura.itens.length} etapa(s) concluída(s)
+                {pendenciasDeAssinatura.modulos.length > 0
+                  ? ` · ${pendenciasDeAssinatura.modulos.length} módulo(s) finalizado(s)`
+                  : ""}{" "}
+                aguardando assinatura do cliente.
+              </p>
+            </div>
+            {canEdit ? (
+              <Button
+                size="sm"
+                onClick={() => setDispensarAberto(true)}
+                style={{ backgroundColor: COR_PENDENTE_ASSINATURA, color: "#1C1917" }}
+                title="Dispensar as pendências de assinatura antigas (já existentes), sem exigir assinatura do cliente e sem desligar a assinatura para o futuro."
+              >
+                <Stamp className="mr-1.5 h-4 w-4" />
+                Dispensar pendências anteriores ({pendenciasDeAssinatura.total})
+              </Button>
+            ) : (
+              <span className="text-[11px] text-muted-foreground">
+                Somente quem pode editar o cronograma pode dispensar.
+              </span>
+            )}
+          </section>
+        )}
 
         {/* Global progress strip */}
         <div className="space-y-1.5">
