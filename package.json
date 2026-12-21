@@ -18,7 +18,8 @@
     "test:links-assinatura-sql": "node scripts/testes/links-assinatura-sql.mjs",
     "test:status-em-andamento": "node scripts/testes/status-em-andamento.mjs",
     "test:relatorio-publico": "node scripts/testes/relatorio-publico.mjs",
-    "test:dispensa-pendencias-sql": "node scripts/testes/dispensa-pendencias-assinatura-sql.mjs"
+    "test:dispensa-pendencias-sql": "node scripts/testes/dispensa-pendencias-assinatura-sql.mjs",
+    "test:ordenacao-concluidos": "node scripts/testes/ordenacao-concluidos.mjs"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",
