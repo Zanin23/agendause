@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Plus, ClipboardList, ExternalLink, Trash2, Send, CheckCircle2, Network, ListPlus, Building2 } from "lucide-react";
+import { Plus, ClipboardList, ExternalLink, Trash2, Send, CheckCircle2, Network, ListPlus, Building2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -19,6 +19,7 @@ import {
   scheduleStatusVariant as statusVariant,
   tituloDoCronograma,
 } from "@/lib/schedule";
+import { ROTULO_CONCLUIDOS, separarConcluidos } from "@/lib/schedulesOrdenacao";
 import { parseDateOnly } from "@/lib/clientHealth";
 
 type Row = {
@@ -37,9 +38,110 @@ type Row = {
   done?: number;
 };
 
+function ScheduleCard({
+  row: r,
+  concluido,
+  onVisualizar,
+  onEditar,
+  onRemover,
+  onPublicar,
+  onConcluir,
+  onReabrir,
+}: {
+  row: Row;
+  concluido?: boolean;
+  onVisualizar: () => void;
+  onEditar: () => void;
+  onRemover: () => void;
+  onPublicar: () => void;
+  onConcluir: () => void;
+  onReabrir: () => void;
+}) {
+  const livre = ehCronogramaLivre(r);
+  return (
+    <Card
+      className={
+        concluido
+          ? "opacity-80 transition-opacity hover:border-primary/50 hover:opacity-100"
+          : "hover:border-primary/50 transition-colors"
+      }
+    >
+      <CardContent className="p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
+          <Link to={`/cronogramas/${r.id}`} className="min-w-0 flex-1">
+            <h3 className="font-semibold break-words flex items-center gap-2">
+              {tituloDoCronograma(r)}
+              {livre ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                  <ListPlus className="h-3 w-3" /> Livre{r.subject ? ` · ${r.subject}` : ""}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                  <Building2 className="h-3 w-3" /> Implantação
+                </span>
+              )}
+            </h3>
+            <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-3">
+              <span>Início: {format(parseDateOnly(r.start_date) ?? new Date(r.start_date), "d MMM yyyy", { locale: ptBR })}</span>
+              {!livre && (
+                <>
+                  <span>Cadência: {r.cadence}</span>
+                  <span>Modalidade: {r.modality}</span>
+                </>
+              )}
+            </div>
+          </Link>
+          <div className="flex items-center gap-2">
+            {r.accepted_at && <Badge variant="success">Aceito</Badge>}
+            <Badge variant={statusVariant(r.status)}>{statusLabel(r.status)}</Badge>
+            {r.status === "draft" && (
+              <Button variant="ghost" size="sm" title="Publicar (tornar ativo)" onClick={onPublicar}>
+                <Send className="h-4 w-4" />
+              </Button>
+            )}
+            {r.status === "active" && (r.progress ?? 0) === 100 && (
+              <Button variant="ghost" size="sm" title="Marcar como concluído" onClick={onConcluir}>
+                <CheckCircle2 className="h-4 w-4" />
+              </Button>
+            )}
+            {r.status === "completed" && (
+              <Button variant="ghost" size="sm" title="Reabrir (voltar para ativo)" onClick={onReabrir}>
+                <RotateCcw className="h-4 w-4" />
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={onVisualizar} title="Ver organograma">
+              <Network className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onEditar} title={concluido ? "Abrir" : "Editar"}>
+              <ExternalLink className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={onRemover} className="text-destructive" title="Remover">
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+        <div className="space-y-1">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-muted-foreground">
+              Progresso {r.done ?? 0}/{r.total ?? 0} etapas
+            </span>
+            <span className="font-semibold text-primary tabular-nums">{r.progress ?? 0}%</span>
+          </div>
+          <div className="h-2 rounded-full bg-muted overflow-hidden">
+            <div
+              className="h-full bg-primary transition-all"
+              style={{ width: `${r.progress ?? 0}%` }}
+            />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Schedules() {
   const { user } = useAuth();
-  const { isAdmin, hasScreenPermission, hasSchedulePermission, loading: roleLoading } = usePermissions();
+  const { isAdmin, screenPermissions, schedulePermissions, hasScreenPermission, hasSchedulePermission, loading: roleLoading } = usePermissions();
   const navigate = useNavigate();
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -50,12 +152,7 @@ export default function Schedules() {
     let query = supabase
       .from("implementation_schedules")
       .select("id,client_name,kind,title,subject,start_date,status,cadence,modality,accepted_at");
-    
-    // If not admin and doesn't have general 'schedules' screen permission, 
-    // we should only fetch those he has specific permission for.
-    // However, Supabase RLS should handle this if we set it up.
-    // For now, let's just filter the results if needed or rely on RLS.
-    
+
     const { data, error } = await query.order("start_date", { ascending: false });
     if (error) toast.error(error.message);
     const base = (data as Row[]) || [];
@@ -86,6 +183,21 @@ export default function Schedules() {
   useEffect(() => {
     if (user) load();
   }, [user?.id]);
+
+  /** Lista visível (permissão + filtro de tipo) com os concluídos separados no fim. */
+  const { ativos, concluidos } = useMemo(
+    () =>
+      separarConcluidos(
+        rows
+          .filter((r) => hasSchedulePermission(r.id))
+          .filter((r) =>
+            filtro === "todos" ? true : filtro === "livre" ? ehCronogramaLivre(r) : !ehCronogramaLivre(r),
+          ),
+      ),
+    // hasSchedulePermission depende das permissões carregadas (schedulePermissions/screenPermissions/isAdmin)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, filtro, schedulePermissions, screenPermissions, isAdmin],
+  );
 
   const remove = async (id: string) => {
     if (!confirm("Remover este cronograma?")) return;
@@ -121,6 +233,17 @@ export default function Schedules() {
     toast.success(msg);
     load();
   };
+
+  const propsDoCard = (r: Row, concluido?: boolean) => ({
+    row: r,
+    concluido,
+    onVisualizar: () => navigate(`/cronogramas/${r.id}/visualizar`),
+    onEditar: () => navigate(`/cronogramas/${r.id}`),
+    onRemover: () => remove(r.id),
+    onPublicar: () => changeStatus(r.id, "active", "Cronograma publicado"),
+    onConcluir: () => changeStatus(r.id, "completed", "Cronograma concluído"),
+    onReabrir: () => changeStatus(r.id, "active", "Cronograma reaberto"),
+  });
 
   if (roleLoading) return <div className="p-8 text-center text-muted-foreground">Carregando permissões...</div>;
   if (!hasScreenPermission('schedules') && Object.keys(rows).length === 0 && !loading) {
@@ -198,89 +321,24 @@ export default function Schedules() {
           </Card>
         ) : (
           <div className="grid gap-3">
-            {rows
-              .filter((r) => hasSchedulePermission(r.id))
-              .filter((r) =>
-                filtro === "todos" ? true : filtro === "livre" ? ehCronogramaLivre(r) : !ehCronogramaLivre(r),
-              )
-              .map((r) => (
-              <Card key={r.id} className="hover:border-primary/50 transition-colors">
-                <CardContent className="p-4 sm:p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-4 flex-wrap">
-                    <Link to={`/cronogramas/${r.id}`} className="min-w-0 flex-1">
-                      <h3 className="font-semibold break-words flex items-center gap-2">
-                        {tituloDoCronograma(r)}
-                        {ehCronogramaLivre(r) ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300">
-                            <ListPlus className="h-3 w-3" /> Livre{r.subject ? ` · ${r.subject}` : ""}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                            <Building2 className="h-3 w-3" /> Implantação
-                          </span>
-                        )}
-                      </h3>
-                      <div className="text-xs text-muted-foreground mt-1 flex flex-wrap gap-3">
-                        <span>Início: {format(parseDateOnly(r.start_date) ?? new Date(r.start_date), "d MMM yyyy", { locale: ptBR })}</span>
-                        {!ehCronogramaLivre(r) && (
-                          <>
-                            <span>Cadência: {r.cadence}</span>
-                            <span>Modalidade: {r.modality}</span>
-                          </>
-                        )}
-                      </div>
-                    </Link>
-                    <div className="flex items-center gap-2">
-                      {r.accepted_at && <Badge variant="success">Aceito</Badge>}
-                      <Badge variant={statusVariant(r.status)}>{statusLabel(r.status)}</Badge>
-                      {r.status === "draft" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          title="Publicar (tornar ativo)"
-                          onClick={() => changeStatus(r.id, "active", "Cronograma publicado")}
-                        >
-                          <Send className="h-4 w-4" />
-                        </Button>
-                      )}
-                      {r.status === "active" && (r.progress ?? 0) === 100 && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          title="Marcar como concluído"
-                          onClick={() => changeStatus(r.id, "completed", "Cronograma concluído")}
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                        </Button>
-                      )}
-                      <Button variant="ghost" size="sm" onClick={() => navigate(`/cronogramas/${r.id}/visualizar`)} title="Ver organograma">
-                        <Network className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => navigate(`/cronogramas/${r.id}`)} title="Editar">
-                        <ExternalLink className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => remove(r.id)} className="text-destructive">
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">
-                        Progresso {r.done ?? 0}/{r.total ?? 0} etapas
-                      </span>
-                      <span className="font-semibold text-primary tabular-nums">{r.progress ?? 0}%</span>
-                    </div>
-                    <div className="h-2 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full bg-primary transition-all"
-                        style={{ width: `${r.progress ?? 0}%` }}
-                      />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+            {ativos.map((r) => (
+              <ScheduleCard key={r.id} {...propsDoCard(r)} />
             ))}
+
+            {concluidos.length > 0 && (
+              <>
+                <div className="mt-4 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-border" />
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    {ROTULO_CONCLUIDOS} ({concluidos.length})
+                  </h2>
+                  <div className="h-px flex-1 bg-border" />
+                </div>
+                {concluidos.map((r) => (
+                  <ScheduleCard key={r.id} {...propsDoCard(r, true)} />
+                ))}
+              </>
+            )}
           </div>
         )}
       </main>
