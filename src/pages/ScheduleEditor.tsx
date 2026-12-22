@@ -7,7 +7,7 @@ import {
   ArrowUp, ArrowDown, Plus, Trash2, Copy, Printer, Link2, Download, Save,
   ChevronDown, ChevronRight, CheckCircle2, Circle, Clock, Ban, CalendarClock, Settings2,
   CalendarDays, Flag, Unlink, Handshake, FileText, Network, ListPlus, ClipboardPaste, X,
-  CalendarOff, AlertTriangle, ShieldCheck, Stamp
+  AlertTriangle, ShieldCheck, Stamp
 } from "lucide-react";
 import { toast } from "sonner";
 import { PhaseReorderDialog } from "@/components/PhaseReorderDialog";
@@ -110,8 +110,16 @@ export default function ScheduleEditor() {
   const [modules, setModules] = useState<Module[]>([]);
   /** Etapas marcadas para remoção em lote, por fase. */
   const [selecionados, setSelecionados] = useState<Record<string, string[]>>({});
-  /** Quando desligado, trocar a data de uma etapa NÃO reprograma as demais. */
-  const [autoRemarcar, setAutoRemarcar] = useState(true);
+  /**
+   * Ao alterar a data prevista de uma etapa, abre um diálogo perguntando se as
+   * etapas seguintes devem ser reprogramadas. A opção vem SEMPRE DESMARCADA:
+   * por padrão, só a data escolhida muda.
+   */
+  const [reprogramarDialogo, setReprogramarDialogo] = useState<{
+    phaseId: string; itemId: string; titulo: string; de: string | null; para: string;
+  } | null>(null);
+  const [reprogramarMarcado, setReprogramarMarcado] = useState(false);
+  const [reprogramando, setReprogramando] = useState(false);
   /** Alvo do diálogo "Link direto de assinatura" (etapa, lote ou módulo). */
   const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
   /** Modal de confirmação "Dispensar pendências de assinatura anteriores". */
@@ -427,6 +435,8 @@ export default function ScheduleEditor() {
     }
     const plannedMudou =
       patch.planned_date !== undefined && patch.planned_date !== (itemAntigo?.planned_date ?? null);
+    const dataAntiga = itemAntigo?.planned_date ?? null;
+    const tituloItem = itemAntigo?.title || "Etapa";
     if (patch.status !== undefined) {
       setPendingOverdueStatus((current) => {
         const next = { ...current };
@@ -451,40 +461,79 @@ export default function ScheduleEditor() {
       return;
     }
 
-    // Ao postergar a data de uma etapa, remapeia as datas posteriores (só para
-    // a frente) para não colidir nem cair em fim de semana. A lista traz o estado
-    // ORIGINAL das etapas; a nova data entra só como argumento.
+    // Ao mudar a data prevista, pergunta se as etapas seguintes devem ser
+    // reprogramadas juntas — a opção vem DESMARCADA por padrão. Assim uma data
+    // digitada errada nunca arrasta o cronograma inteiro sem querer.
     const novaData = patch.planned_date;
-    if (plannedMudou && novaData && autoRemarcar) {
-      const lista = phases.flatMap((p, pi) => p.items.map((it) => ({
-        id: it.id,
-        // estado original: a etapa recém-mudada mantém a data antiga aqui (o
-        // delta é calculado contra a novaData informada abaixo).
-        planned_date: it.planned_date,
-        phase_position: pi,
-        item_position: it.position,
-      })));
-      const alteracoes = remapearDatasPosteriores(lista, itemId, novaData);
-      if (alteracoes.length) {
-        const resultados = await Promise.all(
-          alteracoes.map((a) =>
-            supabase.from("schedule_items").update({ planned_date: a.para }).eq("id", a.id).select("id"),
-          ),
-        );
-        const erro = resultados.find((r) => r.error)?.error;
-        if (erro) {
-          toast.error(`Não foi possível remarcar as datas seguintes: ${erro.message}`);
-        } else {
-          const gravadas = resultados.filter((r) => (r.data?.length ?? 0) > 0).length;
-          if (gravadas < alteracoes.length) {
-            toast.warning(`${gravadas} de ${alteracoes.length} data(s) seguinte(s) remarcada(s) — o restante não foi salvo.`);
-          } else {
-            toast.success(`${gravadas} data(s) seguinte(s) remarcada(s) para evitar sobreposição e fim de semana.`);
-          }
-        }
-        // Pega o estado real do banco (incluindo as etapas remapeadas) de uma vez.
-        await load();
+    if (plannedMudou && novaData) {
+      setReprogramarMarcado(false);
+      setReprogramarDialogo({
+        phaseId,
+        itemId,
+        titulo: tituloItem,
+        de: dataAntiga,
+        para: novaData,
+      });
+    }
+  };
+
+  /**
+   * Lista das etapas para a cascata, com a etapa alterada usando a data
+   * ORIGINAL (a tela já mostra a data nova; o delta sai de antiga → nova).
+   */
+  const listaParaCascata = (itemId: string, dataOriginal: string | null) =>
+    phases.flatMap((p, pi) => p.items.map((it) => ({
+      id: it.id,
+      planned_date: it.id === itemId ? dataOriginal : it.planned_date,
+      phase_position: pi,
+      item_position: it.position,
+    })));
+
+  /** Aplica (ou não) a reprogramação das etapas seguintes, escolhida no diálogo. */
+  const confirmarReprogramacao = async () => {
+    const alvo = reprogramarDialogo;
+    if (!alvo) return;
+    if (!canEdit) {
+      toast.error("Sem permissão para alterar este cronograma");
+      return;
+    }
+    if (!reprogramarMarcado) {
+      setReprogramarDialogo(null);
+      toast.success("Data alterada só nesta etapa — as demais não foram mexidas.");
+      return;
+    }
+    setReprogramando(true);
+    try {
+      const alteracoes = remapearDatasPosteriores(
+        listaParaCascata(alvo.itemId, alvo.de),
+        alvo.itemId,
+        alvo.para,
+      );
+      if (!alteracoes.length) {
+        toast.info("Nenhuma etapa seguinte precisa ser reprogramada.");
+        setReprogramarDialogo(null);
+        return;
       }
+      const resultados = await Promise.all(
+        alteracoes.map((a) =>
+          supabase.from("schedule_items").update({ planned_date: a.para }).eq("id", a.id).select("id"),
+        ),
+      );
+      const erro = resultados.find((r) => r.error)?.error;
+      if (erro) {
+        toast.error(`Não foi possível remarcar as datas seguintes: ${erro.message}`);
+      } else {
+        const gravadas = resultados.filter((r) => (r.data?.length ?? 0) > 0).length;
+        if (gravadas < alteracoes.length) {
+          toast.warning(`${gravadas} de ${alteracoes.length} data(s) seguinte(s) remarcada(s) — o restante não foi salvo.`);
+        } else {
+          toast.success(`${gravadas} data(s) seguinte(s) remarcada(s) para evitar sobreposição e fim de semana.`);
+        }
+      }
+      setReprogramarDialogo(null);
+      await load();
+    } finally {
+      setReprogramando(false);
     }
   };
 
@@ -888,20 +937,6 @@ export default function ScheduleEditor() {
             {canEdit && (
               <Button variant="ghost" size="sm" className="px-2 sm:px-3" onClick={() => setShowSettings((s) => !s)}>
                 <Settings2 className="h-4 w-4" /> <span className="hidden sm:inline">Detalhes</span>
-              </Button>
-            )}
-            {canEdit && (
-              <Button
-                variant={autoRemarcar ? "ghost" : "secondary"}
-                size="sm"
-                className="px-2 sm:px-3"
-                onClick={() => setAutoRemarcar((v) => !v)}
-                title={autoRemarcar
-                  ? "Reprogramar etapas ao trocar uma data: LIGADO — clique para desligar e não mexer nas outras"
-                  : "Reprogramar etapas ao trocar uma data: DESLIGADO — as outras etapas ficam como estão"}
-              >
-                {autoRemarcar ? <CalendarClock className="h-4 w-4" /> : <CalendarOff className="h-4 w-4" />}
-                <span className="hidden sm:inline">{autoRemarcar ? "Auto-remarcar" : "Sem remarcar"}</span>
               </Button>
             )}
             {!livre && (
@@ -1718,6 +1753,73 @@ export default function ScheduleEditor() {
               disabled={dispensando || pendenciasDeAssinatura.total === 0}
             >
               {dispensando ? "Dispensando…" : "Dispensar pendências anteriores"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(reprogramarDialogo)}
+        onOpenChange={(o) => !reprogramando && !o && setReprogramarDialogo(null)}
+      >
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Alterar a data prevista desta etapa</DialogTitle>
+            <DialogDescription>
+              A data de “{reprogramarDialogo?.titulo}” mudou
+              {reprogramarDialogo?.de ? ` de ${formatarData(reprogramarDialogo.de, "dd/MM/yyyy")}` : ""} para{" "}
+              <strong className="text-foreground">
+                {reprogramarDialogo?.para ? formatarData(reprogramarDialogo.para, "dd/MM/yyyy") : ""}
+              </strong>
+              . Deseja reprogramar também as etapas seguintes?
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1 text-sm">
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border px-3 py-2.5">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-primary"
+                checked={reprogramarMarcado}
+                onChange={(e) => setReprogramarMarcado(e.target.checked)}
+                disabled={reprogramando}
+              />
+              <span>
+                <span className="block font-medium text-foreground">Reprogramar as etapas seguintes</span>
+                <span className="block text-xs leading-5 text-muted-foreground">
+                  As etapas posteriores são deslocadas pelo mesmo número de dias (sem cair em fim de semana).
+                  Deixe <strong className="text-foreground">desmarcado</strong> para mudar só esta etapa — as
+                  demais ficam exatamente como estão.
+                </span>
+              </span>
+            </label>
+            {reprogramarMarcado && reprogramarDialogo && (() => {
+              const previa = remapearDatasPosteriores(
+                listaParaCascata(reprogramarDialogo.itemId, reprogramarDialogo.de),
+                reprogramarDialogo.itemId,
+                reprogramarDialogo.para,
+              );
+              return (
+                <div className="rounded-lg border border-border px-3 py-2.5 text-xs leading-5 text-muted-foreground">
+                  {previa.length === 0
+                    ? "Nenhuma etapa seguinte precisa ser reprogramada (mudança para data mais cedo ou sem etapas depois)."
+                    : `${previa.length} etapa(s) seguinte(s) serão deslocadas.`}
+                </div>
+              );
+            })()}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setReprogramarDialogo(null)}
+              disabled={reprogramando}
+            >
+              Manter só esta etapa
+            </Button>
+            <Button
+              onClick={() => void confirmarReprogramacao()}
+              disabled={reprogramando || !reprogramarMarcado}
+            >
+              {reprogramando ? "Aplicando…" : "Reprogramar etapas seguintes"}
             </Button>
           </DialogFooter>
         </DialogContent>
