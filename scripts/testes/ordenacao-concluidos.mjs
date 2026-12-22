@@ -54,5 +54,17 @@ ok("não altera a ordem da lista original", original.map((x) => x.id).join(",") 
 /* 6) rótulo */
 ok("rótulo do bloco é 'Concluídos'", lib.ROTULO_CONCLUIDOS === "Concluídos", lib.ROTULO_CONCLUIDOS);
 
+/* 7) separação genérica (usada nas Implantações, pelo status do relatório) */
+const emp = [
+  { id: "a", status_relatorio: "andamento" },
+  { id: "b", status_relatorio: "concluido" },
+  { id: "c", status_relatorio: "risco" },
+  { id: "d", status_relatorio: "concluido" },
+];
+const sep = lib.separarPorConclusao(emp, (l) => l.status_relatorio === "concluido");
+ok("genérica: ativos em cima na ordem original", sep.ativos.map((x) => x.id).join(",") === "a,c", sep.ativos.map((x) => x.id).join(","));
+ok("genérica: concluídos embaixo na ordem original", sep.concluidos.map((x) => x.id).join(",") === "b,d", sep.concluidos.map((x) => x.id).join(","));
+ok("genérica: não perde nem duplica itens", sep.ativos.length + sep.concluidos.length === emp.length);
+
 console.log(falhas === 0 ? "\nOrdenação de concluídos: tudo ok." : `\nOrdenação de concluídos: ${falhas} falha(s).`);
 process.exit(falhas === 0 ? 0 : 1);
