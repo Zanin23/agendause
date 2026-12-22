@@ -175,7 +175,7 @@ export const TodayVisitsCard = ({ className = "" }: { className?: string }) => {
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-2">
                       {isAllDay ? (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-950">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-xs font-extrabold uppercase tracking-wider text-amber-950">
                           <Sun className="h-3 w-3" strokeWidth={2.6} />
                           Dia todo
                         </span>
@@ -183,12 +183,12 @@ export const TodayVisitsCard = ({ className = "" }: { className?: string }) => {
                         <span className="font-mono text-sm tabular-nums text-foreground">{hhmm(v.scheduled_at)}</span>
                       )}
                       {isNext && (
-                        <span className="rounded-full bg-primary px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary-foreground">
+                        <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-primary-foreground">
                           Próxima
                         </span>
                       )}
                       {isDone && (
-                        <span className="rounded-full border border-border px-2 py-0.5 text-[9px] uppercase tracking-wider text-muted-foreground">
+                        <span className="rounded-full border border-border px-2 py-0.5 text-xs uppercase tracking-wider text-muted-foreground">
                           Concluída
                         </span>
                       )}

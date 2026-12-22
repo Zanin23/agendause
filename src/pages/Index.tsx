@@ -47,8 +47,8 @@ const Index = () => {
   return (
     <div className="min-h-screen bg-background relative">
       <SEO
-        title="Voyager Press — Histórias de viagem e lifestyle"
-        description="Notícias, ensaios e destinos inspiradores da Voyager Press: uma redação moderna de viagem e lifestyle."
+        title="TreinaCheck — Histórias de viagem e lifestyle"
+        description="Notícias, ensaios e destinos inspiradores da TreinaCheck: uma redação moderna de viagem e lifestyle."
         path="/blog"
       />
       <Header />
@@ -57,8 +57,8 @@ const Index = () => {
         <GridWrapper>
           <GridContent className="!mt-0 !mb-0">
             <BlogHero
-              title="Voyager"
-              description="Voyager Press is a modern travel and lifestyle newsroom that showcases inspiring stories, destination features, and travel industry updates."
+              title="TreinaCheck"
+              description="TreinaCheck is a modern travel and lifestyle newsroom that showcases inspiring stories, destination features, and travel industry updates."
             />
           </GridContent>
         </GridWrapper>
@@ -98,7 +98,7 @@ const Index = () => {
       <footer className="border-t border-border mt-24">
         <div className="article-grid py-12">
           <div className="article-hero text-center text-sm text-muted-foreground">
-            <p>© 2024 Voyager Press. All rights reserved.</p>
+            <p>© 2024 TreinaCheck. All rights reserved.</p>
           </div>
         </div>
       </footer>

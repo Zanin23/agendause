@@ -253,7 +253,7 @@ export function PhaseDateShiftDialog({ open, onOpenChange, fase, items, onApplie
                   <p className="text-xs text-muted-foreground">{plano.ignorados} etapa(s) ficam fora desta mudança.</p>
                 )}
                 {comVisita > 0 && (
-                  <p className="text-xs text-amber-600 dark:text-amber-400">
+                  <p className="text-xs text-amber-700 dark:text-amber-400">
                     {comVisita} etapa(s) desta fase têm visita vinculada: a data prevista muda, mas a visita na agenda continua
                     no mesmo dia.
                   </p>

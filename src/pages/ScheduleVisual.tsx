@@ -76,7 +76,7 @@ const ScheduleNode = ({ data }: NodeProps<ScheduleNodeData>) => {
       <div className="w-72 rounded-md border border-primary/40 bg-primary/10 px-4 py-3 shadow-lg shadow-primary/10">
         <Handle type="target" position={Position.Left} className="!h-2.5 !w-2.5 !border-background !bg-primary" />
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[10px] font-bold uppercase text-primary">Fase {data.phaseNumber}</span>
+          <span className="text-xs font-bold uppercase text-primary">Fase {data.phaseNumber}</span>
           <span className="text-xs font-semibold text-muted-foreground">{data.phaseProgress}%</span>
         </div>
         <div className="mt-1 line-clamp-2 text-sm font-bold leading-snug text-foreground" title={data.title}>
@@ -112,17 +112,17 @@ const ScheduleNode = ({ data }: NodeProps<ScheduleNodeData>) => {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase", STATUS_COLORS[status])}>
+        <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold uppercase", STATUS_COLORS[status])}>
           {STATUS_LABELS[status] ?? status}
         </span>
         {data.overdue && (
-          <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-destructive">
+          <span className="rounded-full bg-destructive/15 px-2 py-0.5 text-xs font-semibold uppercase text-destructive">
             Atrasada
           </span>
         )}
         {data.lateWarning && (
           <span
-            className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+            className="rounded-full px-2 py-0.5 text-xs font-semibold"
             style={{ backgroundColor: `${COR_AVISO}1F`, color: COR_AVISO, border: `1px solid ${COR_AVISO}66` }}
             title="Tarefa em andamento que passou da data prevista"
           >

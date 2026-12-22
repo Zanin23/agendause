@@ -8,26 +8,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import { AuthDiagnostics } from "@/components/AuthDiagnostics";
 import { toast } from "sonner";
 import { SEO } from "@/components/SEO";
-import { LifeBuoy, Stethoscope, Mail, LockKeyhole, Eye, EyeOff, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { LifeBuoy, Mail, LockKeyhole, Eye, EyeOff, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 
 import { AuthWelcome } from "@/components/AuthWelcome";
 import { ehStatusDeInfra, explicarErroDeLogin, extrairErroAuth } from "@/lib/authErrors";
-import { avisoDeProjetoAntigo, painelDoProjeto, resolverProjeto } from "@/lib/projetoAtual";
+import { painelDoProjeto, resolverProjeto } from "@/lib/projetoAtual";
 import { limparUltimoErroDeLogin, registrarErroDeLogin } from "@/lib/ultimoErroLogin";
 import "@/styles/auth.css";
 
 /* ---------------------------------------------------------------------------
    Entrar — e, se não conseguir entrar, sair daqui com um caminho.
    As mensagens do Supabase são traduzidas para o que fazer na prática, o
-   "Esqueci minha senha" resolve sozinho e existe um diagnóstico que mostra se
-   o banco está respondendo (projeto pausado, sem internet, integração pendente).
+   "Esqueci minha senha" resolve sozinho e a ajuda é simples, sem expor
+   detalhes internos do sistema para quem ainda não entrou.
 --------------------------------------------------------------------------- */
 
-/* Projeto em uso (com a correção automática, quando necessária) e aviso
-   visível quando o site foi publicado apontando para o projeto errado. */
+/* Projeto em uso (com a correção automática, quando necessária). Detalhes
+   técnicos ficam fora da tela pública de login. */
 const PROJETO_RESOLVIDO = resolverProjeto(
   import.meta.env.VITE_SUPABASE_URL as string | undefined,
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined,
@@ -35,7 +34,6 @@ const PROJETO_RESOLVIDO = resolverProjeto(
 );
 const PROJETO = PROJETO_RESOLVIDO.ref || PROJETO_RESOLVIDO.refOficial;
 const PAINEL = painelDoProjeto(PROJETO);
-const AVISO_PROJETO = avisoDeProjetoAntigo(PROJETO_RESOLVIDO);
 
 const Auth = () => {
   const navigate = useNavigate();
@@ -125,11 +123,6 @@ const Auth = () => {
         <div className="auth-form-panel">
           <div className="auth-mobile-brand"><span className="auth-logo"><img src={logoAsset.url} alt="Use Sistemas" /></span>TreinaCheck</div>
           <div className="auth-form-inner space-y-4">
-        {AVISO_PROJETO && (
-          <p role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
-            {AVISO_PROJETO}
-          </p>
-        )}
         <Card className="auth-form-card">
           <CardHeader className="auth-form-heading space-y-2">
             <p className="auth-form-kicker">{mode === "signin" ? "SEU ESPAÇO DE TRABALHO" : "VAMOS RECUPERAR SEU ACESSO"}</p>
@@ -148,9 +141,8 @@ const Auth = () => {
                 <ul className="list-disc pl-5 text-muted-foreground space-y-1">
                   <li>Confira o <strong>spam</strong> e a aba <strong>Promoções</strong>.</li>
                   <li>
-                    Nada chegou em alguns minutos? A conta provavelmente não existe neste banco — o guia
-                    <code className="mx-1 text-xs">docs/acesso-e-login.md</code> mostra como resolver (inclusive para
-                    contas antigas).
+                    Nada chegou em alguns minutos? Confira se o e-mail está correto ou peça ao administrador
+                    para verificar o seu acesso.
                   </li>
                 </ul>
                 <Button variant="outline" className="w-full" onClick={() => { setEmailEnviado(false); setMode("signin"); }}>
@@ -210,7 +202,7 @@ const Auth = () => {
 
                 <div className="flex items-center gap-3">
                   <span className="h-px flex-1 bg-border" />
-                  <span className="text-[11px] uppercase tracking-wider text-muted-foreground">ou</span>
+                  <span className="text-xs uppercase tracking-wider text-muted-foreground">ou</span>
                   <span className="h-px flex-1 bg-border" />
                 </div>
 
@@ -274,12 +266,17 @@ const Auth = () => {
 
         {mostrarAjuda && (
           <Card>
-            <CardContent className="p-4 space-y-3">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <Stethoscope className="h-4 w-4 text-primary" />
-                Verificar o acesso
+            <CardContent className="p-4 space-y-3 text-sm">
+              <div className="flex items-center gap-2 font-semibold">
+                <LifeBuoy className="h-4 w-4 text-primary" />
+                Não consigo entrar
               </div>
-              <AuthDiagnostics />
+              <ul className="list-disc pl-5 space-y-1.5 text-muted-foreground">
+                <li>Confira se o e-mail é o mesmo cadastrado pelo administrador.</li>
+                <li>Se esqueceu a senha, use <strong>“Esqueci minha senha”</strong> e siga o link enviado por e-mail.</li>
+                <li>Se você costuma entrar com o Google, use <strong>“Continuar com Google”</strong> com a mesma conta.</li>
+                <li>Continua sem entrar? Fale com o administrador do sistema para verificar o seu acesso.</li>
+              </ul>
             </CardContent>
           </Card>
         )}

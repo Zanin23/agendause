@@ -281,7 +281,7 @@ const GuestAccept = () => {
                             className="block h-12 w-full max-w-full object-contain object-left"
                           />
                         ) : (
-                          <span className="break-words text-[10px] text-neutral-400 italic">sem assinatura</span>
+                          <span className="break-words text-xs text-neutral-400 italic">sem assinatura</span>
                         )}
                       </td>
                     </tr>

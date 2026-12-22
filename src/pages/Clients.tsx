@@ -20,6 +20,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { AppHeader } from "@/components/AppHeader";
+import { CardListSkeleton } from "@/components/PageSkeleton";
 import { BackButton } from "@/components/BackButton";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -287,7 +288,7 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <StatTile
             label="Clientes"
-            value={stats.total}
+            value={loading ? "—" : stats.total}
             hint="Implantações na base"
             icon={Building2}
             active={filter === "all"}
@@ -295,8 +296,8 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
           />
           <StatTile
             label="Atrasados"
-            value={stats.late}
-            hint={stats.avgDelay ? `Média ${stats.avgDelay} dias` : "Nenhum atraso"}
+            value={loading ? "—" : stats.late}
+            hint={loading ? "Carregando…" : stats.avgDelay ? `Média ${stats.avgDelay} dias` : "Nenhum atraso"}
             icon={AlertTriangle}
             tone="text-destructive"
             active={filter === "late"}
@@ -304,7 +305,7 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
           />
           <StatTile
             label="Atenção"
-            value={stats.warn}
+            value={loading ? "—" : stats.warn}
             hint="Etapas nos próximos 7 dias"
             icon={CalendarClock}
             tone="text-amber-700"
@@ -313,7 +314,7 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
           />
           <StatTile
             label="Levantamentos"
-            value={stats.surveysPending}
+            value={loading ? "—" : stats.surveysPending}
             hint="Ainda sem resposta"
             icon={FileQuestion}
             active={filter === "survey"}
@@ -321,7 +322,7 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
           />
           <StatTile
             label="Datas do cliente"
-            value={stats.approvals}
+            value={loading ? "—" : stats.approvals}
             hint="Aguardando aprovação"
             icon={BellRing}
             tone="text-amber-700"
@@ -356,11 +357,7 @@ export default function Clients({ embedded = false }: { embedded?: boolean }) {
         </div>
 
         {loading ? (
-          <Card>
-            <CardContent className="py-12 text-center text-sm text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin mx-auto mb-2" /> Carregando clientes…
-            </CardContent>
-          </Card>
+          <CardListSkeleton rows={4} label="Carregando clientes" />
         ) : visible.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center space-y-2">

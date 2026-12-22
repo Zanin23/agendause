@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { Link } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -242,10 +243,11 @@ const EmpresasPerdidas = () => {
   const restaurar = async () => {
     if (!perdidasMarcadas.length) return toast.error("Nenhuma empresa marcada para restaurar.");
     if (
-      !confirm(
+      !(await confirmDialog(
         `Restaurar ${perdidasMarcadas.length} empresa(s) no banco de agora?\n\n` +
           "Nada é apagado: empresas que já existem são ignoradas.",
-      )
+        { destructive: false, confirmLabel: "Restaurar" },
+      ))
     )
       return;
     setRestaurando(true);
@@ -617,7 +619,7 @@ const EmpresasPerdidas = () => {
                             </div>
                             <p className="text-xs text-muted-foreground mt-1">
                               {p.dados.progresso ?? 0}% · atualizado {dia(p.dados.atualizado)} ·{" "}
-                              <code className="text-[10px]">{p.id}</code>
+                              <code className="text-xs">{p.id}</code>
                             </p>
                             {p.dados.statusText && (
                               <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{p.dados.statusText}</p>
@@ -679,7 +681,7 @@ const EmpresasPerdidas = () => {
                 )}
 
                 {comparacao.perdidas.length === 0 && (
-                  <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400">
+                  <div className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="h-4 w-4" /> Tudo o que está no arquivo existe no banco de agora.
                   </div>
                 )}

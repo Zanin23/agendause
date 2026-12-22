@@ -218,7 +218,7 @@ const Dashboard = () => {
                   table: "w-full border-collapse",
                   head_row: "flex mb-2",
                   head_cell:
-                    "text-muted-foreground/70 rounded-md w-10 font-bold text-[10px] uppercase tracking-[0.2em]",
+                    "text-muted-foreground/70 rounded-md w-10 font-bold text-xs uppercase tracking-[0.2em]",
                   row: "flex w-full mt-1.5",
                   cell: "relative h-10 w-10 text-center text-sm",
                   day: "h-10 w-10 p-0 font-normal rounded-2xl hover:bg-foreground/5 hover:scale-110 transition-all duration-200 ease-out inline-flex items-center justify-center",
@@ -405,13 +405,13 @@ const UpcomingGroup = ({
             (diff === 0 ? "border-primary/60 ring-1 ring-primary/30" : "border-border")
           }
         >
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground leading-none">
+          <div className="text-xs uppercase tracking-wider text-muted-foreground leading-none">
             {format(date, "MMM", { locale: ptBR })}
           </div>
           <div className="text-xl sm:text-2xl font-semibold leading-tight mt-1">
             {format(date, "dd")}
           </div>
-          <div className="text-[10px] uppercase tracking-wider text-muted-foreground leading-none mt-1">
+          <div className="text-xs uppercase tracking-wider text-muted-foreground leading-none mt-1">
             {format(date, "EEE", { locale: ptBR }).replace(".", "")}
           </div>
         </div>
@@ -478,16 +478,16 @@ const UpcomingRow = ({ training, accepted, responsibleUsers }: { training: Train
                 {training.title}
               </h3>
               {isCancelled ? (
-                <Badge variant="destructive" className="gap-1 h-5 text-[10px]">
+                <Badge variant="destructive" className="gap-1 h-5 text-xs">
                   <XCircle className="h-3 w-3" /> Cancelada
                 </Badge>
               ) : accepted ? (
-                <Badge className="h-5 gap-1 border border-emerald-800 bg-emerald-700 text-[10px] text-white hover:bg-emerald-700 dark:border-emerald-300 dark:bg-emerald-400 dark:text-emerald-950 dark:hover:bg-emerald-400">
+                <Badge className="h-5 gap-1 border border-emerald-800 bg-emerald-700 text-xs text-white hover:bg-emerald-700 dark:border-emerald-300 dark:bg-emerald-400 dark:text-emerald-950 dark:hover:bg-emerald-400">
                   <CheckCircle2 className="h-3 w-3" /> Confirmado
                 </Badge>
               ) : null}
               {isPending && (
-                <Badge className="h-5 gap-1 border border-slate-700 bg-slate-700 text-[10px] text-white hover:bg-slate-700 dark:border-slate-200 dark:bg-slate-300 dark:text-slate-950 dark:hover:bg-slate-300">
+                <Badge className="h-5 gap-1 border border-slate-700 bg-slate-700 text-xs text-white hover:bg-slate-700 dark:border-slate-200 dark:bg-slate-300 dark:text-slate-950 dark:hover:bg-slate-300">
                   <BadgeCheck className="h-3 w-3" /> Cliente pediu esta data
                 </Badge>
               )}

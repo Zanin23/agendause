@@ -108,7 +108,7 @@ const Settings = () => {
             {profileError && <p role="alert" className="text-sm text-destructive">{profileError}</p>}
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-primary/5 border border-primary/15 p-4">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Prévia da tela inicial</p>
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Prévia da tela inicial</p>
                 <p className="font-semibold mt-1 break-words">{greetingForHour(new Date().getHours())}{firstNameOf(name) ? `, ${firstNameOf(name)}` : ""}!</p>
               </div>
               <Button type="submit" disabled={savingName || profileLoading || name.trim() === fullName.trim()}>

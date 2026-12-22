@@ -575,7 +575,7 @@ const Admin = () => {
                     );
                   })}
                 </div>
-                <p className="text-[10px] text-muted-foreground italic">
+                <p className="text-xs text-muted-foreground italic">
                   * Se o usuário tiver permissão na tela "Cronogramas", ele verá todos da base. Use esta seção para restringir a cronogramas específicos se ele NÃO tiver a tela de Cronogramas habilitada.
                 </p>
               </div>

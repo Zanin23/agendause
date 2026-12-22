@@ -270,7 +270,7 @@ export default function PublicSignaturePage() {
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3 sm:px-6">
           <img src={logoAsset.url} alt="Use Sistemas" className="h-8 w-auto shrink-0" />
           <div className="min-w-0 border-l border-border pl-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
               Assinatura do cronograma
             </p>
             <p className="truncate text-sm font-semibold leading-tight">{cliente}</p>
@@ -337,7 +337,7 @@ export default function PublicSignaturePage() {
         <Card>
           <CardContent className="space-y-4 p-4 sm:p-5">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                 {variacao}
               </p>
               <h1 className="mt-1 break-words text-xl font-bold leading-7 sm:text-2xl">{titulo}</h1>
@@ -407,7 +407,7 @@ export default function PublicSignaturePage() {
                       </div>
                       {validado ? (
                         <span
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold leading-4 text-white"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-4 text-white"
                           style={{ backgroundColor: COR_VALIDADO }}
                         >
                           <BadgeCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -415,7 +415,7 @@ export default function PublicSignaturePage() {
                         </span>
                       ) : (
                         <span
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold leading-4"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-semibold leading-4"
                           style={{ backgroundColor: COR_PENDENTE_ASSINATURA, color: "#1C1917" }}
                         >
                           <Stamp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -433,7 +433,7 @@ export default function PublicSignaturePage() {
                 className="rounded-xl border-l-4 bg-muted/40 px-4 py-3"
                 style={{ borderLeftColor: COR_PENDENTE_ASSINATURA }}
               >
-                <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   <MessageSquareQuote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   Observação para o cliente
                 </p>
@@ -515,7 +515,7 @@ export default function PublicSignaturePage() {
                 </Button>
               </form>
 
-              <p className="flex items-start gap-1.5 text-[11px] leading-4 text-muted-foreground">
+              <p className="flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
                 <RefreshCw className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                 Ao assinar, a equipe e o relatório de acompanhamento são atualizados automaticamente.
               </p>
@@ -523,7 +523,7 @@ export default function PublicSignaturePage() {
           </Card>
         )}
 
-        <p className="pb-4 text-center text-[11px] leading-4 text-muted-foreground">
+        <p className="pb-4 text-center text-xs leading-4 text-muted-foreground">
           Use Sistemas · Departamento de Implantação
         </p>
       </main>

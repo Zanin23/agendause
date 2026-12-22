@@ -100,7 +100,7 @@ export default function HandoffPublic() {
       </header>
       <main className="max-w-3xl mx-auto px-4 py-8 space-y-5">
         <div className="text-center">
-          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">Cliente</p>
+          <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">Cliente</p>
           <h1 className="text-2xl font-bold">{data.client_name}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             Implantação iniciada em {data.schedule?.start_date ? format(new Date(data.schedule.start_date + "T00:00"), "d 'de' MMMM 'de' yyyy", { locale: ptBR }) : "—"}
@@ -136,14 +136,14 @@ export default function HandoffPublic() {
           <CardContent className="p-5 space-y-3">
             {data.client_accepted_at ? (
               <div className="space-y-3">
-                <div className="text-emerald-600 dark:text-emerald-400 text-sm">
+                <div className="text-emerald-700 dark:text-emerald-400 text-sm">
                   ✓ Termo aceito por <strong>{data.client_accepted_name}</strong> em{" "}
                   {format(new Date(data.client_accepted_at), "dd/MM/yyyy HH:mm")}
                 </div>
                 {data.client_signature && (
                   <div className="rounded-xl border border-border bg-white p-3 max-w-sm">
                     <img src={data.client_signature} alt={`Assinatura de ${data.client_accepted_name}`} className="w-full h-auto" />
-                    <p className="mt-1 border-t border-neutral-300 pt-1 text-[11px] text-neutral-500 text-center">
+                    <p className="mt-1 border-t border-neutral-300 pt-1 text-xs text-neutral-500 text-center">
                       {data.client_accepted_name}
                     </p>
                   </div>

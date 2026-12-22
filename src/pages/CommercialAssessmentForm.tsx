@@ -1,4 +1,5 @@
 import { cloneElement, isValidElement, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle, ArrowLeft, ArrowRight, BadgeCheck, Building2, CalendarCheck2, Check, CheckCircle2,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/commercialAssessmentRepository";
 import { commercialMigrationError } from "@/lib/commercialAssessment";
 import { asDatabaseRow, asDatabaseRows, looseSupabase as db } from "@/lib/looseSupabase";
+import { formatCnpj, formatPhone, isCompletePhone, isValidCnpj, onlyDigits } from "@/lib/masks";
 
 const readText = (value: unknown) => (typeof value === "string" ? value : "");
 const readNullableText = (value: unknown) => (typeof value === "string" ? value : null);
@@ -55,7 +57,7 @@ const SECTIONS = [
 type SectionId = (typeof SECTIONS)[number]["id"];
 
 const FIELD_CLASS = "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const SELECT_CLASS = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const SELECT_CLASS = "h-11 w-full rounded-md border border-input bg-background px-3 text-[16px] sm:text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const dateLocal = (value: string | null | undefined) => value || "";
 const formatBytes = (bytes?: number | null) => {
   if (!bytes) return "";
@@ -63,7 +65,7 @@ const formatBytes = (bytes?: number | null) => {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
 
-function Field({ label, children, hint, optional = false }: { label: string; children: React.ReactNode; hint?: string; optional?: boolean }) {
+function Field({ label, children, hint, optional = false, error }: { label: string; children: React.ReactNode; hint?: string; optional?: boolean; error?: string | null }) {
   const generatedId = useId();
   const child = isValidElement(children) ? children as React.ReactElement<{ id?: string }> : null;
   const childType = child?.type;
@@ -72,7 +74,14 @@ function Field({ label, children, hint, optional = false }: { label: string; chi
     (typeof childType === "string" && ["input", "select", "textarea"].includes(childType))
   ));
   const controlId = child?.props.id || generatedId;
-  const control = isDirectControl && child ? cloneElement(child, { id: controlId }) : children;
+  const errorId = `${controlId}-erro`;
+  const control = isDirectControl && child
+    ? cloneElement(child, {
+        id: controlId,
+        "aria-invalid": error ? true : undefined,
+        "aria-describedby": error ? errorId : undefined,
+      } as Partial<{ id: string }>)
+    : children;
 
   return (
     <div className="min-w-0 space-y-1.5">
@@ -81,7 +90,11 @@ function Field({ label, children, hint, optional = false }: { label: string; chi
         {optional && <span className="shrink-0 whitespace-nowrap text-xs font-normal leading-4 text-muted-foreground">opcional</span>}
       </Label>
       <div className="min-w-0 [&>input]:min-w-0 [&>select]:min-w-0 [&>textarea]:min-w-0">{control}</div>
-      {hint && <p className="text-xs leading-4 text-muted-foreground">{hint}</p>}
+      {error ? (
+        <p id={errorId} role="alert" className="text-xs leading-4 text-destructive">{error}</p>
+      ) : hint ? (
+        <p className="text-xs leading-4 text-muted-foreground">{hint}</p>
+      ) : null}
     </div>
   );
 }
@@ -458,7 +471,7 @@ export default function CommercialAssessmentForm() {
   const removeFile = async (fileId: string) => {
     if (!form) return;
     const file = form.files.find((item) => item.id === fileId);
-    if (!file || !confirm(`Remover o arquivo “${file.file_name}”?`)) return;
+    if (!file || !(await confirmDialog(`Remover o arquivo “${file.file_name}”?`, { confirmLabel: "Remover" }))) return;
     try {
       await deleteAssessmentFile(file);
       update((current) => ({ ...current, files: current.files.filter((item) => item.id !== fileId) }));
@@ -666,7 +679,7 @@ export default function CommercialAssessmentForm() {
         {pending.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-3">
             <div className="flex min-w-0 items-center gap-2 text-sm">
-              <AlertCircle className="h-5 w-5 shrink-0 text-amber-600" />
+              <AlertCircle className="h-5 w-5 shrink-0 text-amber-700 dark:text-amber-400" />
               <span><strong>{pending.length} pendência(s)</strong><span className="text-muted-foreground"> · informação a complementar, não é reprovação</span></span>
             </div>
             <Button variant="outline" size="sm" onClick={() => setActiveSection("review")}>Ver validação e histórico<ArrowRight className="h-4 w-4" /></Button>
@@ -713,9 +726,9 @@ export default function CommercialAssessmentForm() {
               </div>
               <div className="grid gap-4 rounded-xl border border-border bg-muted/20 p-4 sm:grid-cols-2">
                 <Field label="Contato principal do cliente"><Input disabled={readOnly} value={form.primary_contact_name} onChange={(event) => updateParent({ primary_contact_name: event.target.value })} /></Field>
-                <Field label="Telefone"><Input disabled={readOnly} type="tel" value={form.primary_contact_phone} onChange={(event) => updateParent({ primary_contact_phone: event.target.value })} /></Field>
-                <Field label="WhatsApp"><Input disabled={readOnly} type="tel" value={form.primary_contact_whatsapp} onChange={(event) => updateParent({ primary_contact_whatsapp: event.target.value })} /></Field>
-                <Field label="E-mail"><Input disabled={readOnly} type="email" value={form.primary_contact_email} onChange={(event) => updateParent({ primary_contact_email: event.target.value })} /></Field>
+                <Field label="Telefone" error={form.primary_contact_phone && !isCompletePhone(form.primary_contact_phone) ? "Telefone incompleto: confira DDD e número." : null}><Input disabled={readOnly} type="tel" inputMode="tel" autoComplete="tel" placeholder="(00) 00000-0000" value={form.primary_contact_phone} onChange={(event) => updateParent({ primary_contact_phone: formatPhone(event.target.value) })} /></Field>
+                <Field label="WhatsApp" error={form.primary_contact_whatsapp && !isCompletePhone(form.primary_contact_whatsapp) ? "WhatsApp incompleto: confira DDD e número." : null}><Input disabled={readOnly} type="tel" inputMode="tel" autoComplete="tel" placeholder="(00) 00000-0000" value={form.primary_contact_whatsapp} onChange={(event) => updateParent({ primary_contact_whatsapp: formatPhone(event.target.value) })} /></Field>
+                <Field label="E-mail" error={form.primary_contact_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.primary_contact_email.trim()) ? "E-mail inválido: confira o endereço." : null}><Input disabled={readOnly} type="email" inputMode="email" autoComplete="email" placeholder="nome@empresa.com.br" value={form.primary_contact_email} onChange={(event) => updateParent({ primary_contact_email: event.target.value })} /></Field>
               </div>
               <Field label="Cronograma / projeto de implantação" optional hint="Vincule a um cronograma existente para consultar o levantamento no cadastro do cliente e sugerir atividades depois da aprovação.">
                 <select disabled={readOnly} className={SELECT_CLASS} value={form.schedule_id || ""} onChange={(event) => {
@@ -744,8 +757,8 @@ export default function CommercialAssessmentForm() {
                     <Field label="Nome"><Input disabled={readOnly} value={contact.name} onChange={(event) => updateContact(contact.id, { name: event.target.value })} /></Field>
                     <Field label="Cargo"><Input disabled={readOnly} value={contact.job_title} onChange={(event) => updateContact(contact.id, { job_title: event.target.value })} /></Field>
                     <Field label="Departamento"><Input disabled={readOnly} value={contact.department} onChange={(event) => updateContact(contact.id, { department: event.target.value })} placeholder="Fiscal, TI, compras…" /></Field>
-                    <Field label="Telefone"><Input disabled={readOnly} type="tel" value={contact.phone} onChange={(event) => updateContact(contact.id, { phone: event.target.value })} /></Field>
-                    <Field label="E-mail"><Input disabled={readOnly} type="email" value={contact.email} onChange={(event) => updateContact(contact.id, { email: event.target.value })} /></Field>
+                    <Field label="Telefone" error={contact.phone && !isCompletePhone(contact.phone) ? "Telefone incompleto: confira DDD e número." : null}><Input disabled={readOnly} type="tel" inputMode="tel" autoComplete="tel" placeholder="(00) 00000-0000" value={contact.phone} onChange={(event) => updateContact(contact.id, { phone: formatPhone(event.target.value) })} /></Field>
+                    <Field label="E-mail" error={contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim()) ? "E-mail inválido: confira o endereço." : null}><Input disabled={readOnly} type="email" inputMode="email" autoComplete="email" placeholder="nome@empresa.com.br" value={contact.email} onChange={(event) => updateContact(contact.id, { email: event.target.value })} /></Field>
                     <Field label="Papel no projeto"><Input disabled={readOnly} value={contact.project_role} onChange={(event) => updateContact(contact.id, { project_role: event.target.value })} placeholder="Decisor, operacional, técnico…" /></Field>
                     <Field label="Assuntos sob sua responsabilidade" optional><div className="flex flex-wrap gap-x-3 gap-y-2 rounded-md border border-input p-2.5">{CONTACT_SUBJECTS.map((subject) => <label key={subject} className="flex items-center gap-1.5 text-xs"><Checkbox disabled={readOnly} checked={contact.responsible_subjects.includes(subject)} onCheckedChange={(checked) => updateContact(contact.id, { responsible_subjects: checked ? [...contact.responsible_subjects, subject] : contact.responsible_subjects.filter((item) => item !== subject) })} />{subject}</label>)}</div></Field>
                     <Field label="Observações" optional><Input disabled={readOnly} value={contact.observations} onChange={(event) => updateContact(contact.id, { observations: event.target.value })} /></Field>
@@ -770,7 +783,7 @@ export default function CommercialAssessmentForm() {
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     <Field label="Razão social"><Input disabled={readOnly} value={company.legal_name} onChange={(event) => updateCompany(company.id, { legal_name: event.target.value })} /></Field>
                     <Field label="Nome fantasia"><Input disabled={readOnly} value={company.trade_name} onChange={(event) => updateCompany(company.id, { trade_name: event.target.value })} /></Field>
-                    <Field label="CNPJ"><Input disabled={readOnly} value={company.cnpj} onChange={(event) => updateCompany(company.id, { cnpj: event.target.value })} placeholder="00.000.000/0000-00" /></Field>
+                    <Field label="CNPJ" error={company.cnpj && !isValidCnpj(company.cnpj) ? (onlyDigits(company.cnpj).length < 14 ? "CNPJ incompleto: são 14 dígitos." : "CNPJ inválido: confira os dígitos.") : null}><Input disabled={readOnly} inputMode="numeric" autoComplete="off" value={company.cnpj} onChange={(event) => updateCompany(company.id, { cnpj: formatCnpj(event.target.value) })} placeholder="00.000.000/0000-00" /></Field>
                     <Field label="Inscrição estadual" optional><Input disabled={readOnly} value={company.state_registration} onChange={(event) => updateCompany(company.id, { state_registration: event.target.value })} /></Field>
                     <Field label="Inscrição municipal" optional><Input disabled={readOnly} value={company.municipal_registration} onChange={(event) => updateCompany(company.id, { municipal_registration: event.target.value })} /></Field>
                     <Field label="Regime tributário" optional><select disabled={readOnly} className={SELECT_CLASS} value={company.tax_regime} onChange={(event) => updateCompany(company.id, { tax_regime: event.target.value })}><option value="">A confirmar</option>{COMPANY_TAX_REGIMES.map((regime) => <option key={regime} value={regime}>{regime}</option>)}</select></Field>

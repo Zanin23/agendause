@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { useParams } from "react-router-dom";
 import { Check, CheckCircle2, Circle, ClipboardList, Loader2, Paperclip, Save, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +33,12 @@ export default function SurveyPublic() {
   const [email, setEmail] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [missingIds, setMissingIds] = useState<string[]>([]);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  const scrollToId = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -73,15 +80,24 @@ export default function SurveyPublic() {
   const save = async (finalize: boolean) => {
     if (!token || !survey) return;
     if (finalize) {
-      if (!name.trim()) return toast.error("Informe seu nome antes de finalizar");
+      if (!name.trim()) {
+        setNameError("Informe seu nome antes de finalizar.");
+        scrollToId("respondente-nome");
+        return toast.error("Informe seu nome antes de finalizar");
+      }
+      setNameError(null);
       const missing = survey.questions.filter((q) => {
         if (!q.required) return false;
         if (q.type === "multiselect") return (multi[q.id] || []).length === 0;
         if (q.type === "file") return !survey.files.some((f) => f.question_id === q.id);
         return !(values[q.id] || "").trim();
       });
-      if (missing.length) return toast.error(`Responda as perguntas obrigatórias (${missing.length} pendente(s))`);
-      if (!confirm("Finalizar e enviar as respostas? Depois não será possível editar.")) return;
+      setMissingIds(missing.map((q) => q.id));
+      if (missing.length) {
+        scrollToId(`pergunta-${missing[0].id}`);
+        return toast.error(`Responda as perguntas obrigatórias (${missing.length} pendente(s))`);
+      }
+      if (!await confirmDialog("Finalizar e enviar as respostas? Depois não será possível editar.", { destructive: false, confirmLabel: "Finalizar e enviar" })) return;
     }
     setSaving(true);
     const { error } = await supabase.rpc("save_survey_answers", {
@@ -147,12 +163,21 @@ export default function SurveyPublic() {
         <Card>
           <CardContent className="p-4 grid sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs uppercase tracking-wider text-muted-foreground">Seu nome</label>
-              <Input value={name} disabled={done} onChange={(e) => setName(e.target.value)} />
+              <label htmlFor="respondente-nome" className="text-xs uppercase tracking-wider text-muted-foreground">Seu nome</label>
+              <Input
+                id="respondente-nome"
+                value={name}
+                disabled={done}
+                autoComplete="name"
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameError ? "respondente-nome-erro" : undefined}
+                onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) setNameError(null); }}
+              />
+              {nameError && <p id="respondente-nome-erro" role="alert" className="text-xs text-destructive">{nameError}</p>}
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs uppercase tracking-wider text-muted-foreground">E-mail (opcional)</label>
-              <Input type="email" value={email} disabled={done} onChange={(e) => setEmail(e.target.value)} />
+              <label htmlFor="respondente-email" className="text-xs uppercase tracking-wider text-muted-foreground">E-mail (opcional)</label>
+              <Input id="respondente-email" type="email" inputMode="email" autoComplete="email" value={email} disabled={done} onChange={(e) => setEmail(e.target.value)} />
             </div>
           </CardContent>
         </Card>
@@ -173,7 +198,7 @@ export default function SurveyPublic() {
                 const qFiles = survey.files.filter((f) => f.question_id === q.id);
                 const questionNumber = survey.questions.findIndex((item) => item.id === q.id) + 1;
                 return (
-                  <Card key={q.id} className="overflow-hidden border-border shadow-sm">
+                  <Card key={q.id} id={`pergunta-${q.id}`} className={`overflow-hidden shadow-sm scroll-mt-24 ${missingIds.includes(q.id) ? "border-destructive ring-1 ring-destructive/50" : "border-border"}`}>
                     <CardContent className="p-0">
                       <div className="border-b border-border bg-muted/40 px-4 py-3 sm:px-5">
                         <div className="flex items-start gap-3">
@@ -189,15 +214,18 @@ export default function SurveyPublic() {
                         </div>
                       </div>
                       <div className="space-y-2 px-4 py-4 sm:px-5">
-                        <p className="text-[11px] font-semibold uppercase text-muted-foreground">Sua resposta</p>
+                        <p className="text-xs font-semibold uppercase text-muted-foreground">Sua resposta</p>
+                        {missingIds.includes(q.id) && (
+                          <p role="alert" className="text-xs font-medium text-destructive">Esta pergunta é obrigatória.</p>
+                        )}
 
                         {q.type === "longtext" && (
                           <Textarea rows={4} disabled={done} value={values[q.id] || ""} placeholder="Digite sua resposta…"
-                            onChange={(e) => setValues((v) => ({ ...v, [q.id]: e.target.value }))} />
+                            onChange={(e) => { setValues((v) => ({ ...v, [q.id]: e.target.value })); if (e.target.value.trim()) setMissingIds((ids) => ids.filter((id) => id !== q.id)); }} />
                         )}
                         {(q.type === "text" || q.type === "number" || q.type === "date") && (
                           <Input type={q.type === "text" ? "text" : q.type} disabled={done} value={values[q.id] || ""} placeholder={q.type === "text" ? "Digite sua resposta…" : undefined}
-                            onChange={(e) => setValues((v) => ({ ...v, [q.id]: e.target.value }))} />
+                            onChange={(e) => { setValues((v) => ({ ...v, [q.id]: e.target.value })); if (e.target.value.trim()) setMissingIds((ids) => ids.filter((id) => id !== q.id)); }} />
                         )}
                         {q.type === "boolean" && (
                           <div className="grid grid-cols-2 gap-2">

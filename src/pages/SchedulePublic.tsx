@@ -379,7 +379,7 @@ function TaskRow({
           {cancelled && !validated && <CancelledSeal at={item.cancelled_at} by={item.cancelled_by} />}
           {pending && <PendingSeal />}
           {dismissed && (
-            <span className="text-[11px] leading-4 text-muted-foreground">
+            <span className="text-xs leading-4 text-muted-foreground">
               Pendência de assinatura dispensada
             </span>
           )}
@@ -433,7 +433,7 @@ function PhaseCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Fase {String(number).padStart(2, "0")}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Fase {String(number).padStart(2, "0")}</p>
               <h4 className="mt-1 break-words text-sm font-semibold leading-5 text-foreground">{phase.title}</h4>
             </div>
             <div className="flex items-center gap-2">
@@ -443,7 +443,7 @@ function PhaseCard({
           </div>
           <div className="mt-3 flex items-center gap-3">
             <ProgressBar percent={phase.percent} state={phase.state} />
-            <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">{phase.done}/{phase.total}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{phase.done}/{phase.total}</span>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-4 text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{dateRangeLabel(phase.startDate, phase.endDate)}</span>
@@ -526,7 +526,7 @@ function ModuleCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Módulo {String(index + 1).padStart(2, "0")}</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">Módulo {String(index + 1).padStart(2, "0")}</p>
               <h3 className="mt-1 break-words text-lg font-bold leading-6 text-card-foreground sm:text-xl">{module.title}</h3>
             </div>
             <div className="flex items-center gap-2">
@@ -562,7 +562,7 @@ function ModuleCard({
               {cancelled && !validated && <CancelledSeal at={module.cancelled_at} by={module.cancelled_by} />}
               {pending && <PendingSeal />}
               {dismissed && (
-                <span className="text-[11px] leading-4 text-muted-foreground">
+                <span className="text-xs leading-4 text-muted-foreground">
                   Pendência de assinatura dispensada
                 </span>
               )}
@@ -789,20 +789,20 @@ function SignaturesTab({
               className="group flex w-full flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-left transition-colors hover:border-[#2563EB]/40"
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   {signatureKindLabel(s.kind)}
                 </span>
-                <span className="text-[11px] text-muted-foreground">{s.signed_at ? formattedDate(s.signed_at) : ""}</span>
+                <span className="text-xs text-muted-foreground">{s.signed_at ? formattedDate(s.signed_at) : ""}</span>
               </div>
               <div className="flex h-20 items-end justify-center rounded-lg border border-dashed border-border bg-[#FBFBF9] px-3 pb-2">
                 {s.signature ? (
                   <img src={s.signature} alt={`Assinatura de ${s.signer_name ?? "pessoa autorizada"}`} className="max-h-16 max-w-full object-contain" />
                 ) : (
-                  <span className="pb-1 text-[11px] text-muted-foreground">Sem imagem</span>
+                  <span className="pb-1 text-xs text-muted-foreground">Sem imagem</span>
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Referente a</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Referente a</p>
                 <p className="truncate text-sm font-semibold leading-5 text-card-foreground" title={s.ref_label ?? "Cronograma"}>{s.ref_label ?? "Cronograma"}</p>
                 <p className="mt-1 truncate text-xs leading-4 text-muted-foreground">
                   {s.signer_name ?? "Pessoa autorizada"}{s.signer_email ? ` · ${s.signer_email}` : ""}
@@ -832,7 +832,7 @@ function SignaturesDocument({
       <article className="sig-doc mx-auto max-w-[210mm] bg-white p-0 text-neutral-900" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
         <header className="flex items-start justify-between gap-4 border-b-2 border-neutral-900 pb-4">
           <img src={logoAsset.url} alt="Use Sistemas" className="h-12 w-auto object-contain" />
-          <div className="text-right text-[10px] uppercase tracking-[0.2em] text-neutral-500">
+          <div className="text-right text-xs uppercase tracking-[0.2em] text-neutral-500">
             <p>Registro de assinaturas</p>
             <p className="mt-1">Cronograma de implantação</p>
           </div>
@@ -858,10 +858,10 @@ function SignaturesDocument({
                   <img src={s.signature} alt={`Assinatura de ${s.signer_name ?? "pessoa autorizada"}`} className="max-h-16 max-w-full object-contain" />
                 )}
               </div>
-              <p className="mt-1 break-words text-center text-[11px] font-semibold">{s.signer_name ?? "Pessoa autorizada"}</p>
-              <p className="break-words text-center text-[9px] text-neutral-500">{s.signer_email || "Assinatura registrada eletronicamente"}</p>
-              <p className="mt-1 text-center text-[9px] text-neutral-700">{signatureKindLabel(s.kind)} · {s.ref_label ?? "Cronograma"}</p>
-              <p className="text-center text-[9px] text-neutral-500">{s.signed_at ? formattedTimestamp(s.signed_at) : ""}</p>
+              <p className="mt-1 break-words text-center text-xs font-semibold">{s.signer_name ?? "Pessoa autorizada"}</p>
+              <p className="break-words text-center text-xs text-neutral-500">{s.signer_email || "Assinatura registrada eletronicamente"}</p>
+              <p className="mt-1 text-center text-xs text-neutral-700">{signatureKindLabel(s.kind)} · {s.ref_label ?? "Cronograma"}</p>
+              <p className="text-center text-xs text-neutral-500">{s.signed_at ? formattedTimestamp(s.signed_at) : ""}</p>
             </li>
           ))}
         </ul>
@@ -886,7 +886,7 @@ function SingleSignatureDocument({
       <article className="sig-doc mx-auto max-w-[210mm] bg-white p-0 text-neutral-900" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
         <header className="flex items-start justify-between gap-4 border-b-2 border-neutral-900 pb-4">
           <img src={logoAsset.url} alt="Use Sistemas" className="h-12 w-auto object-contain" />
-          <div className="text-right text-[10px] uppercase tracking-[0.2em] text-neutral-500">
+          <div className="text-right text-xs uppercase tracking-[0.2em] text-neutral-500">
             <p>Comprovante de assinatura</p>
             <p className="mt-1">Cronograma de implantação</p>
           </div>
@@ -952,7 +952,7 @@ function SignatureDetailModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
-            <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {signatureKindLabel(signature.kind)}
             </span>
             <h2 className="mt-1 truncate text-base font-semibold" title={signature.ref_label ?? "Cronograma"}>{signature.ref_label ?? "Cronograma"}</h2>
@@ -964,7 +964,7 @@ function SignatureDetailModal({
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
           <div className="rounded-xl border border-border bg-[#FBFBF9] p-4">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Assinatura</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Assinatura</p>
             <div className="mt-2 flex min-h-32 items-end justify-center">
               {signature.signature ? (
                 <img src={signature.signature} alt={`Assinatura de ${signature.signer_name ?? "pessoa autorizada"}`} className="max-h-32 max-w-full object-contain" />
@@ -1011,7 +1011,7 @@ function SignatureDetailModal({
 function SigField({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[9px] uppercase tracking-[0.16em] text-neutral-500">{label}</dt>
+      <dt className="text-xs uppercase tracking-[0.16em] text-neutral-500">{label}</dt>
       <dd className="mt-0.5 break-words text-[12px] font-semibold leading-snug sm:text-[13px]">{value}</dd>
     </div>
   );
@@ -1280,18 +1280,18 @@ export default function SchedulePublic() {
           <div className="flex min-w-0 items-center gap-4">
             <img src={logoAsset.url} alt="Use Sistemas" className="h-9 w-auto shrink-0 sm:h-11" />
             <div className="min-w-0 border-l border-border pl-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-muted-foreground">Acompanhamento da implantação</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.17em] text-muted-foreground">Acompanhamento da implantação</p>
               <h1 className="mt-1 truncate text-xl font-bold leading-6 text-foreground sm:text-2xl">{clientName}</h1>
               <p className="mt-1 text-xs leading-4 text-muted-foreground">Início: {formattedDate(schedule.start_date) ?? "a definir"}</p>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:min-w-[410px]">
             <div className="rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Última atualização</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Última atualização</p>
               <p className="mt-1 text-xs font-semibold leading-4 text-card-foreground sm:text-sm">{formattedTimestamp(data.last_updated ?? schedule.updated_at)}</p>
             </div>
             <div className="rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Previsão de conclusão</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Previsão de conclusão</p>
               <p className="mt-1 text-xs font-semibold leading-4 text-card-foreground sm:text-sm">{forecastLabel}</p>
             </div>
           </div>
@@ -1330,7 +1330,7 @@ export default function SchedulePublic() {
           >
             <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Pendência de assinatura</p>
+              <p className="text-xs font-bold uppercase tracking-[0.16em]">Pendência de assinatura</p>
               <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">
                 Atenção: existem {pendingCount} {pendingCount === 1 ? "item pendente" : "itens pendentes"} de assinatura no cronograma.
               </p>
@@ -1352,7 +1352,7 @@ export default function SchedulePublic() {
             <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
           )}
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em]">Situação da implantação</p>
+            <p className="text-xs font-bold uppercase tracking-[0.16em]">Situação da implantação</p>
             <p className="mt-1 text-base font-bold leading-6 sm:text-lg sm:leading-7">{bannerMessage}</p>
             {overdueTaskCount > 0 && (
               <p className="mt-2 text-sm font-medium leading-5">
@@ -1366,7 +1366,7 @@ export default function SchedulePublic() {
             )}
             {clientObservation && (
               <div className="mt-3 border-t border-current/30 pt-3">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em]">Observação geral</p>
+                <p className="text-xs font-bold uppercase tracking-[0.14em]">Observação geral</p>
                 <p className="mt-1 whitespace-pre-line break-words text-sm leading-5">{clientObservation}</p>
               </div>
             )}
@@ -1443,7 +1443,7 @@ export default function SchedulePublic() {
         <section aria-labelledby="modules-heading" className="space-y-4 sm:space-y-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.17em] text-muted-foreground">Acompanhe cada parte</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.17em] text-muted-foreground">Acompanhe cada parte</p>
               <h2 id="modules-heading" className="mt-1 text-2xl font-bold leading-8 text-foreground">Progresso por módulo</h2>
               <p className="mt-1 text-sm leading-5 text-muted-foreground">Toque em um módulo para ver suas fases e tarefas.</p>
             </div>

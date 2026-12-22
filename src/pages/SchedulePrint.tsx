@@ -207,7 +207,7 @@ export default function SchedulePrint() {
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
                           {it.title}
-                          <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium uppercase tracking-wider ${
+                          <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium uppercase tracking-wider ${
                             STATUS_PILL[it.status] || "bg-gray-100 text-gray-600"
                           }`}>
                             {STATUS_LABELS[it.status] || it.status}

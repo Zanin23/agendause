@@ -221,7 +221,7 @@ const CancellationTermPublic = () => {
         {signed && (
           <div className="no-print rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
             <div className="flex items-start gap-3">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-400" />
               <div>
                 <p className="font-semibold text-emerald-700 dark:text-emerald-300">Documento assinado e registrado</p>
                 <p className="mt-1 text-muted-foreground">
@@ -244,14 +244,14 @@ const CancellationTermPublic = () => {
           <header className="border-b-2 border-neutral-900 pb-6">
             <div className="flex items-start justify-between gap-4">
               <img src={logoAsset.url} alt="Use Sistemas" className="h-10 w-auto object-contain" />
-              <div className="text-right text-[10px] uppercase tracking-[0.2em] text-neutral-500 print-muted">
+              <div className="text-right text-xs uppercase tracking-[0.2em] text-neutral-500 print-muted">
                 <p>Documento nº</p>
                 <p className="mt-1 font-mono text-xs font-semibold tracking-wider text-neutral-900">{term.document_number}</p>
                 <p className="mt-1">Versão {term.document_version}</p>
               </div>
             </div>
             <div className="mt-7 text-center">
-              <p className="text-[10px] uppercase tracking-[0.35em] text-neutral-500 print-muted">Departamento de Implantação</p>
+              <p className="text-xs uppercase tracking-[0.35em] text-neutral-500 print-muted">Departamento de Implantação</p>
               <h1 className="mt-2 text-2xl font-bold uppercase leading-tight sm:text-3xl">
                 Termo de Cancelamento
               </h1>
@@ -348,7 +348,7 @@ const CancellationTermPublic = () => {
                 </div>
                 <div className="border-t border-neutral-700 pt-2 text-center">
                   <p className="break-words text-sm font-semibold">{term.signer_name || "Pessoa escolhida pelo cliente"}</p>
-                  <p className="mt-0.5 break-words text-[11px] text-neutral-500 print-muted">
+                  <p className="mt-0.5 break-words text-xs text-neutral-500 print-muted">
                     {term.signer_role || (signed ? "Pessoa indicada pelo cliente" : "Nome e assinatura")}
                   </p>
                 </div>
@@ -357,7 +357,7 @@ const CancellationTermPublic = () => {
                 <p className="break-words text-sm font-semibold">
                   {term.signer_email || (signed ? "Assinatura registrada eletronicamente" : "E-mail (opcional)")}
                 </p>
-                <p className="mt-0.5 text-[11px] text-neutral-500 print-muted">
+                <p className="mt-0.5 text-xs text-neutral-500 print-muted">
                   {term.signed_at
                     ? format(new Date(term.signed_at), "d 'de' MMMM 'de' yyyy 'às' HH:mm", { locale: ptBR })
                     : "Data e horário da assinatura"}
@@ -366,7 +366,7 @@ const CancellationTermPublic = () => {
             </div>
           </section>
 
-          <footer className="avoid-break mt-10 border-t border-neutral-300 pt-4 text-[9px] uppercase tracking-[0.18em] text-neutral-500 print-border print-muted">
+          <footer className="avoid-break mt-10 border-t border-neutral-300 pt-4 text-xs uppercase tracking-[0.18em] text-neutral-500 print-border print-muted">
             <div className="flex flex-wrap justify-between gap-2">
               <span>Use Sistemas</span>
               <span>Termo de cancelamento</span>
@@ -484,7 +484,7 @@ const DocumentSectionTitle = ({ number, title }: { number: string; title: string
 
 const DocumentField = ({ label, value }: { label: string; value: string }) => (
   <div className="min-w-0">
-    <dt className="text-[9px] uppercase tracking-[0.16em] text-neutral-500 print-muted">{label}</dt>
+    <dt className="text-xs uppercase tracking-[0.16em] text-neutral-500 print-muted">{label}</dt>
     <dd className="mt-1 break-words text-[13px] font-semibold leading-snug sm:text-[14px]">{value}</dd>
   </div>
 );

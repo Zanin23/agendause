@@ -1,6 +1,6 @@
 import { Helmet } from "react-helmet-async";
 
-const SITE_URL = "https://agendause.lovable.app";
+const SITE_URL = "https://agendause.vercel.app";
 const SITE_IMAGE = `${SITE_URL}/logo-use-sistemas.png`;
 
 interface SEOProps {

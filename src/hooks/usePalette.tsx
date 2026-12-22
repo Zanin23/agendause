@@ -75,7 +75,7 @@ export const PALETTE_OPTIONS: {
   {
     id: "botanica",
     name: "Botânica",
-    description: "Terracota, ameixa-seca e sálvia sobre carvão quente: o clima de um apotécari@ escuro e acolhedor.",
+    description: "Terracota, ameixa-seca e sálvia sobre carvão quente: o clima de um boticário escuro e acolhedor.",
     swatch: ["#f29033", "#6a3250", "#1f2420"],
   },
   {
