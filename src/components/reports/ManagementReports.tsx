@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -132,7 +133,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
   const [draft, setDraft] = useState<Filters>(EMPTY);
   const [f, setF] = useState<Filters>(EMPTY);
   const [tab, setTab] = useState<Tab>("geral");
-  const [showFilters, setShowFilters] = useState(true);
+  const [showFilters, setShowFilters] = useState(false);
   const [lateBucket, setLateBucket] = useState<"all" | "0" | "1-7" | "8-15" | "16-30" | "30+">("all");
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [chronoView, setChronoView] = useState<"grafico" | "tabela" | "projeto">("grafico");
@@ -335,7 +336,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
     (k === "atividades" || k === "pendencias")
       ? "bg-red-500/15 text-red-600 dark:text-red-400"
       : (k === "desenvolvimento" || k === "treinamentos")
-      ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+      ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
       : "bg-muted text-muted-foreground";
 
   const pendOwner = (a: Activity): string => {
@@ -387,7 +388,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
 
   /* ---------- render ---------- */
   return (
-    <div className="space-y-6 mgmt-report">
+    <div className="space-y-6 mgmt-report min-w-0 overflow-x-clip">
       {/* print header */}
       <div className="hidden print:block border-b border-border pb-3 mb-4">
         <div className="text-lg font-semibold">TreinaCheck · Use Sistemas — Relatório: {TABS.find((t) => t.id === tab)?.label}</div>
@@ -399,7 +400,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
         <div>
           <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight">Relatórios</h2>
           <p className="text-sm text-muted-foreground mt-1">Acompanhe o andamento das implantações, atividades, treinamentos e pendências.</p>
-          {updatedAt && <p className="text-[11px] text-muted-foreground mt-1">Atualizado às {format(updatedAt, "HH:mm")}</p>}
+          {updatedAt && <p className="text-xs text-muted-foreground mt-1">Atualizado às {format(updatedAt, "HH:mm")}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={load} disabled={loading}>
@@ -413,9 +414,9 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
               {saved.map((r) => (
                 <div key={r.id} className="flex items-center gap-1 px-2 py-1.5 text-sm">
                   <button className="flex-1 text-left truncate hover:text-primary" onClick={() => openReport(r)}>{r.name}</button>
-                  <button title="Renomear" className="p-1 text-muted-foreground hover:text-foreground" onClick={() => { const n = window.prompt("Novo nome", r.name); if (n) persist(saved.map((x) => x.id === r.id ? { ...x, name: n, filters: f, tab } : x)); }}><FileText className="h-3.5 w-3.5" /></button>
-                  <button title="Duplicar" className="p-1 text-muted-foreground hover:text-foreground" onClick={() => persist([{ ...r, id: crypto.randomUUID(), name: r.name + " (cópia)" }, ...saved])}><Copy className="h-3.5 w-3.5" /></button>
-                  <button title="Excluir" className="p-1 text-muted-foreground hover:text-destructive" onClick={() => { if (window.confirm(`Excluir o relatório salvo "${r.name}"?`)) persist(saved.filter((x) => x.id !== r.id)); }}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button title="Renomear" aria-label="Renomear relatório salvo" className="p-2 min-h-10 min-w-10 grid place-items-center text-muted-foreground hover:text-foreground" onClick={() => { const n = window.prompt("Novo nome", r.name); if (n) persist(saved.map((x) => x.id === r.id ? { ...x, name: n, filters: f, tab } : x)); }}><FileText className="h-3.5 w-3.5" /></button>
+                  <button title="Duplicar" aria-label="Duplicar relatório salvo" className="p-2 min-h-10 min-w-10 grid place-items-center text-muted-foreground hover:text-foreground" onClick={() => persist([{ ...r, id: crypto.randomUUID(), name: r.name + " (cópia)" }, ...saved])}><Copy className="h-3.5 w-3.5" /></button>
+                  <button title="Excluir" aria-label="Excluir relatório salvo" className="p-2 min-h-10 min-w-10 grid place-items-center text-muted-foreground hover:text-destructive" onClick={async () => { if (await confirmDialog(`Excluir o relatório salvo "${r.name}"?`)) persist(saved.filter((x) => x.id !== r.id)); }}><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               ))}
             </DropdownMenuContent>
@@ -446,8 +447,8 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
               <Sel label="Módulo (etapa)" value={draft.module} onChange={(v) => setDraft({ ...draft, module: v })} options={opts.modules.map((c) => [c, c])} />
               <Sel label="Status do projeto" value={draft.projectStatus} onChange={(v) => setDraft({ ...draft, projectStatus: v })} options={Object.entries(PH_LABEL)} />
               <Sel label="Status das atividades" value={draft.activityStatus} onChange={(v) => setDraft({ ...draft, activityStatus: v })} options={Object.entries(STATE_LABEL)} />
-              <label className="text-xs text-muted-foreground space-y-1"><span>Período inicial</span><Input type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className="h-9" /></label>
-              <label className="text-xs text-muted-foreground space-y-1"><span>Período final</span><Input type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} className="h-9" /></label>
+              <label className="text-xs text-muted-foreground space-y-1"><span>Período inicial</span><Input type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className="h-11" /></label>
+              <label className="text-xs text-muted-foreground space-y-1"><span>Período final</span><Input type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} className="h-11" /></label>
               <Sel label="Tipo de atividade" value={draft.visitType} onChange={(v) => setDraft({ ...draft, visitType: v })} options={Object.entries(VT_LABEL)} />
               <Sel label="Situação do treinamento" value={draft.trainingStatus} onChange={(v) => setDraft({ ...draft, trainingStatus: v })} options={Object.entries(TR_LABEL)} />
               <Sel label="Situação das solicitações" value={draft.devStatus} onChange={(v) => setDraft({ ...draft, devStatus: v })} options={Object.entries(DEV_LABEL)} />
@@ -475,7 +476,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
                   <Icon className="h-4 w-4 shrink-0" />
                   <span className="min-w-0 truncate">{s.label}</span>
                   {badge != null && badge > 0 && (
-                    <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${active ? "bg-primary-foreground/20 text-primary-foreground" : sectionBadgeTone(s.key)}`}>{badge}</span>
+                    <span className={`ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${active ? "bg-primary-foreground/20 text-primary-foreground" : sectionBadgeTone(s.key)}`}>{badge}</span>
                   )}
                 </button>
               );
@@ -483,7 +484,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
           </nav>
         </aside>
 
-        <main className="flex-1 min-w-0 space-y-6">
+        <div className="flex-1 min-w-0 space-y-6">
           {/* cabeçalho da seção selecionada */}
           <div className="print:hidden">
             <h3 className="text-xl font-semibold tracking-tight">{SECTIONS.find((s) => s.key === tab)?.label}</h3>
@@ -704,7 +705,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
                     </div>
                     {byMod.size > 0 && (
                       <div className="mt-4 border-t border-border pt-3 space-y-1.5">
-                        <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Responsáveis por módulo</div>
+                        <div className="text-xs uppercase tracking-wider text-muted-foreground">Responsáveis por módulo</div>
                         {[...byMod].map(([m, set]) => (
                           <div key={m} className="flex justify-between gap-2 text-xs"><span className="text-muted-foreground truncate">{m}</span><span className="font-medium text-right">{[...set].join(", ")}</span></div>
                         ))}
@@ -771,7 +772,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
           )}
         </>
       )}
-        </main>
+        </div>
       </div>
     </div>
   );
@@ -897,7 +898,7 @@ function KpiStrip(p: {
         const valueCls = c.tone === "bad"
           ? "text-red-600 dark:text-red-400"
           : c.tone === "warn"
-          ? "text-amber-600 dark:text-amber-400"
+          ? "text-amber-700 dark:text-amber-400"
           : "text-foreground";
         return (
           <button key={c.key} type="button" onClick={c.onClick}
@@ -928,7 +929,7 @@ function PriorityPanel({ items }: { items: PriorityItem[] }) {
                   <span className="block text-[11px] uppercase tracking-wide text-muted-foreground">{it.kind}</span>
                   <span className="block text-sm font-medium truncate">{it.label}</span>
                 </span>
-                {it.sub && <span className={`text-xs font-semibold shrink-0 tabular-nums ${it.tone === "bad" ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400"}`}>{it.sub}</span>}
+                {it.sub && <span className={`text-xs font-semibold shrink-0 tabular-nums ${it.tone === "bad" ? "text-red-600 dark:text-red-400" : "text-amber-700 dark:text-amber-400"}`}>{it.sub}</span>}
                 <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
               </button>
             </li>
@@ -978,7 +979,7 @@ function ActTable({ acts, showPriority, compact }: { acts: Activity[]; showPrior
               <Badge variant="outline" className={STATE_CLS[a.state]}>{STATE_LABEL[a.state]}</Badge>
               {a.lateWarning && (
                 <span
-                  className="ml-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                  className="ml-1.5 inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
                   style={{ backgroundColor: "#D977061F", color: "#D97706", border: "1px solid #D9770666" }}
                   title="Tarefa em andamento que passou da data prevista"
                 >
@@ -1071,9 +1072,9 @@ function MonthBars({ dates }: { dates: string[] }) {
       {ks.map((k, i) => (
         <Tooltip key={k}><TooltipTrigger asChild>
           <div className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
-            <span className="text-[10px] tabular-nums">{counts[i]}</span>
+            <span className="text-xs tabular-nums">{counts[i]}</span>
             <div className="w-full rounded-t bg-primary hover:opacity-80" style={{ height: `${(counts[i] / max) * 100}%` }} />
-            <span className="text-[10px] text-muted-foreground">{formatarData(k + "-01", "MMM/yy", k)}</span>
+            <span className="text-xs text-muted-foreground">{formatarData(k + "-01", "MMM/yy", k)}</span>
           </div>
         </TooltipTrigger><TooltipContent>{counts[i]} em {formatarData(k + "-01", "MMMM yyyy", k)}</TooltipContent></Tooltip>
       ))}
@@ -1096,7 +1097,7 @@ function PlanVsDone({ acts }: { acts: Activity[] }) {
                 <div className="flex-1 rounded-t bg-slate-400" style={{ height: `${(plan[i] / max) * 100}%` }} />
                 <div className="flex-1 rounded-t bg-primary" style={{ height: `${(done[i] / max) * 100}%` }} />
               </div>
-              <span className="text-[10px] text-muted-foreground">{formatarData(k + "-01", "MMM/yy", k)}</span>
+              <span className="text-xs text-muted-foreground">{formatarData(k + "-01", "MMM/yy", k)}</span>
             </div>
           </TooltipTrigger><TooltipContent>Planejado {plan[i]} · Realizado {done[i]}</TooltipContent></Tooltip>
         ))}
@@ -1121,7 +1122,7 @@ function Evolution({ acts }: { acts: Activity[] }) {
         <path d={path(real)} fill="none" className="stroke-primary" strokeWidth="2.5" />
         {real.map((v, i) => <circle key={i} cx={x(i)} cy={y(v)} r="3.5" className="fill-primary"><title>{`${ks[i]}: realizado ${Math.round(v)}% · planejado ${Math.round(planned[i])}%`}</title></circle>)}
       </svg>
-      <div className="flex justify-between text-[10px] text-muted-foreground">{ks.map((k) => <span key={k}>{formatarData(k + "-01", "MMM/yy", k)}</span>)}</div>
+      <div className="flex justify-between text-xs text-muted-foreground">{ks.map((k) => <span key={k}>{formatarData(k + "-01", "MMM/yy", k)}</span>)}</div>
     </div>
   );
 }

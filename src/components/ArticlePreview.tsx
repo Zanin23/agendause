@@ -25,7 +25,7 @@ export default function ArticlePreview({
     <article className={`relative flex flex-col ${className}`}>
       <figure className="relative order-[-1] mb-[1.25rem] pb-[100%] overflow-hidden bg-muted group/image">
         <Link to={`/article/${slug}`} title={imageAlt}>
-          <img
+          <img loading="lazy" decoding="async"
             alt={imageAlt}
             src={image}
             className="absolute w-full h-full object-cover transition-transform duration-500 ease-out group-hover/image:scale-105"

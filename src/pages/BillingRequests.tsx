@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { Plus, Bell, BellOff, CheckCircle2, Trash2, MessageSquarePlus, Settings, X, Smartphone, Send, ChevronLeft, ChevronRight, CalendarDays, FileDown, ArrowRightCircle, Receipt, Pencil } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
 import { AppHeader } from "@/components/AppHeader";
 import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
@@ -207,11 +206,16 @@ export default function BillingRequests() {
     setSelectedWeek(toISODate(startOfWeek(base)));
   };
 
-  const exportPdf = () => {
+  const exportPdf = async () => {
     if (grouped.length === 0) {
       toast.error("Nada para exportar");
       return;
     }
+    // jsPDF só entra no clique de exportar, não ao abrir a tela.
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+      import("jspdf"),
+      import("jspdf-autotable"),
+    ]);
     const doc = new jsPDF({ unit: "pt", format: "a4" });
     const pageWidth = doc.internal.pageSize.getWidth();
     const now = new Date();
@@ -520,7 +524,7 @@ function RequestRow({
   };
 
   const remove = async () => {
-    if (!confirm("Excluir esta solicitação?")) return;
+    if (!await confirmDialog("Excluir esta solicitação?")) return;
     const { error } = await sb.from("billing_requests").delete().eq("id", request.id);
     if (error) return toast.error("Erro ao excluir");
     toast.success("Excluída");
@@ -584,7 +588,7 @@ function RequestRow({
               {request.title}
             </span>
             {updates.length > 0 && (
-              <Badge variant="outline" className="text-[10px]">{updates.length} atualização(ões)</Badge>
+              <Badge variant="outline" className="text-xs">{updates.length} atualização(ões)</Badge>
             )}
           </div>
           {request.description && (
@@ -594,7 +598,7 @@ function RequestRow({
         {request.carried_over_to && (
           <Badge
             variant="outline"
-            className="ml-auto shrink-0 text-[10px] gap-1 border-border bg-muted/60 text-muted-foreground font-medium"
+            className="ml-auto shrink-0 text-xs gap-1 border-border bg-muted/60 text-muted-foreground font-medium"
           >
             <ArrowRightCircle className="h-3 w-3" />
             Reprogramada · {formatWeekLabel(request.carried_over_to).replace(/^.*·\s*/, "")}
@@ -625,7 +629,7 @@ function RequestRow({
             {updates.map((u) => (
               <div key={u.id} className="rounded-lg border border-border bg-muted/30 px-3 py-2">
                 <p className="text-sm whitespace-pre-wrap">{u.content}</p>
-                <p className="text-[10px] text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1">
                   {new Date(u.created_at).toLocaleString("pt-BR")}
                 </p>
               </div>

@@ -5,11 +5,11 @@
 .auth-brand { display: flex; gap: 14px; align-items: center; position: relative; font-size: 18px; font-weight: 650; letter-spacing: -.5px; }
 .auth-logo { display: flex; align-items: center; justify-content: center; background: #fff; padding: 9px 11px; border-radius: 12px; }
 .auth-logo img { width: 76px; height: 31px; object-fit: contain; }
-.auth-brand-caption { display: block; font-size: 8px; font-weight: 500; color: #9caabc; letter-spacing: 2px; margin-top: 4px; }
+.auth-brand-caption { display: block; font-size: 10px; font-weight: 500; color: #9caabc; letter-spacing: 2px; margin-top: 4px; }
 .auth-welcome-copy { position: relative; margin-top: 52px; }
-.auth-eyebrow { display: flex; gap: 8px; align-items: center; color: #ddaa76; font-size: 9px; font-weight: 600; letter-spacing: 2px; }
+.auth-eyebrow { display: flex; gap: 8px; align-items: center; color: #ddaa76; font-size: 11px; font-weight: 600; letter-spacing: 2px; }
 .auth-eyebrow > span { width: 6px; height: 6px; border-radius: 100%; background: #f1a466; box-shadow: 0 0 0 4px #f1a46612; }
-.auth-welcome-copy h2 { font-size: clamp(38px, 4vw, 55px); font-weight: 600; letter-spacing: -2.4px; line-height: 1.08; margin: 21px 0; }
+.auth-welcome-copy h2 { font-size: clamp(38px, 4vw, 55px); font-weight: 600; letter-spacing: -1.1px; line-height: 1.08; margin: 21px 0; }
 .auth-welcome-copy h2 > span { color: #eea46c; }
 .auth-welcome-copy > p:last-child { font-size: 14px; line-height: 1.8; max-width: 370px; color: #a7b3c1; }
 .auth-agenda-scene { position: relative; margin: 35px 0 40px; padding: 0 7px; }
@@ -40,7 +40,7 @@
 .auth-form-card > div { padding-left: 0; padding-right: 0; }
 .auth-form-heading { text-align: left; padding-top: 0; padding-bottom: 28px; }
 .auth-form-heading .auth-form-kicker { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--color-primary); margin-bottom: 10px; }
-.auth-form-heading h1 { font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -1px; }
+.auth-form-heading h1 { font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -0.4px; }
 .auth-form-heading p:last-child { line-height: 1.7; font-size: 13px; padding-top: 5px; }
 .auth-form-card input { height: 50px; border-radius: 11px; background: color-mix(in srgb, var(--color-background) 50%, transparent); font-size: 14px; }
 .auth-input-wrap { position: relative; }

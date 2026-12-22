@@ -84,7 +84,7 @@ export const CommandPalette = () => {
             placeholder="Ir para... (agenda, cronogramas, aceites)"
             className="flex-1 h-12 bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground"
           />
-          <kbd className="text-[10px] text-muted-foreground border border-border rounded px-1.5 py-0.5">Esc</kbd>
+          <kbd className="text-xs text-muted-foreground border border-border rounded px-1.5 py-0.5">Esc</kbd>
         </div>
         <ul className="max-h-80 overflow-y-auto p-2">
           {results.length === 0 && <li className="p-4 text-sm text-center text-muted-foreground">Nenhuma tela encontrada.</li>}

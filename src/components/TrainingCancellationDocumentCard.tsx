@@ -173,7 +173,7 @@ export const TrainingCancellationDocumentCard = ({
       <CardContent className="space-y-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${signed ? "bg-emerald-500/10 text-emerald-600" : "bg-amber-500/10 text-amber-600"}`}>
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${signed ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "bg-amber-500/10 text-amber-700 dark:text-amber-400"}`}>
               {signed ? <ShieldCheck className="h-5 w-5" /> : <FileSignature className="h-5 w-5" />}
             </span>
             <div className="min-w-0">

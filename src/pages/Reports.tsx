@@ -34,7 +34,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import ManagementReports from "@/components/reports/ManagementReports";
 import StandaloneTerms from "@/components/StandaloneTerms";
 import ReactMarkdown from "react-markdown";
@@ -235,7 +235,7 @@ const Reports = () => {
     } catch (e: any) {
       const message = e.message || String(e);
       setReportError(message);
-      toast({ title: "Erro ao gerar relatório", description: message, variant: "destructive" });
+      toast.error("Erro ao gerar relatório", { description: message });
     } finally {
       setGenerating(false);
     }
@@ -338,7 +338,7 @@ const Reports = () => {
             >
               <Filter className="h-4 w-4" /> Filtros
               {activeFilterCount > 0 && (
-                <Badge variant="default" className="ml-1 h-5 px-1.5 text-[10px]">
+                <Badge variant="default" className="ml-1 h-5 px-1.5 text-xs">
                   {activeFilterCount}
                 </Badge>
               )}
@@ -358,7 +358,7 @@ const Reports = () => {
                   id="report-filter-client"
                   value={filterClient}
                   onChange={(e) => setFilterClient(e.target.value)}
-                  className="w-full h-9 px-2 rounded-md border border-input bg-background text-sm"
+                  className="w-full h-11 px-2 rounded-md border border-input bg-background text-[16px] sm:text-sm"
                 >
                   <option value="__all__">Todos os clientes</option>
                   {distinctClients.map((c) => (
@@ -372,7 +372,7 @@ const Reports = () => {
                   id="report-filter-status"
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value as any)}
-                  className="w-full h-9 px-2 rounded-md border border-input bg-background text-sm"
+                  className="w-full h-11 px-2 rounded-md border border-input bg-background text-[16px] sm:text-sm"
                 >
                   <option value="all">Todos</option>
                   <option value="agendado">Agendado</option>
@@ -466,13 +466,13 @@ const Reports = () => {
                                   : "border-border bg-muted/40 text-muted-foreground"
                               }`}
                             >
-                              <div className="text-[9px] uppercase tracking-widest font-semibold leading-none">
+                              <div className="text-xs uppercase tracking-widest font-semibold leading-none">
                                 {format(date, "MMM", { locale: ptBR })}
                               </div>
                               <div className="text-lg sm:text-xl font-bold leading-tight mt-0.5">
                                 {format(date, "d")}
                               </div>
-                              <div className="text-[9px] uppercase tracking-widest text-muted-foreground leading-none">
+                              <div className="text-xs uppercase tracking-widest text-muted-foreground leading-none">
                                 {format(date, "EEE", { locale: ptBR })}
                               </div>
                             </div>
@@ -482,12 +482,12 @@ const Reports = () => {
                               <div className="flex items-center gap-2 flex-wrap">
                                 <h3 className="font-medium truncate">{t.title}</h3>
                                 {t.client && (
-                                  <Badge variant="secondary" className="text-[10px] font-normal">
+                                  <Badge variant="secondary" className="text-xs font-normal">
                                     {t.client}
                                   </Badge>
                                 )}
                                 {t.status === "cancelado" && (
-                                  <Badge variant="outline" className="text-[10px] border-destructive/40 text-destructive">
+                                  <Badge variant="outline" className="text-xs border-destructive/40 text-destructive">
                                     Cancelado
                                   </Badge>
                                 )}
@@ -630,7 +630,7 @@ const WeeklyAIReport = ({
   const copyReport = async () => {
     if (!report) return;
     await navigator.clipboard.writeText(report);
-    toast({ title: "Relatório copiado" });
+    toast.success("Relatório copiado");
   };
 
   return (
@@ -653,7 +653,7 @@ const WeeklyAIReport = ({
           </div>
           <div className="flex items-end gap-2 flex-wrap w-full sm:w-auto">
             <div className="flex flex-col gap-1">
-              <label htmlFor="weekly-report-start" className="text-[10px] uppercase tracking-wider text-muted-foreground">De</label>
+              <label htmlFor="weekly-report-start" className="text-xs uppercase tracking-wider text-muted-foreground">De</label>
               <Input
                 id="weekly-report-start"
                 type="date"
@@ -664,7 +664,7 @@ const WeeklyAIReport = ({
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label htmlFor="weekly-report-end" className="text-[10px] uppercase tracking-wider text-muted-foreground">Até</label>
+              <label htmlFor="weekly-report-end" className="text-xs uppercase tracking-wider text-muted-foreground">Até</label>
               <Input
                 id="weekly-report-end"
                 type="date"
@@ -939,7 +939,7 @@ const MetricCard = ({
 }) => {
   const tintMap = {
     primary: "bg-primary/10 text-primary border-primary/20",
-    success: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+    success: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20",
     destructive: "bg-destructive/10 text-destructive border-destructive/20",
   } as const;
   let deltaNode: JSX.Element | null = null;
@@ -948,7 +948,7 @@ const MetricCard = ({
     const isDown = delta < 0;
     const good = (isUp && !deltaInvert) || (isDown && deltaInvert);
     const bad = (isDown && !deltaInvert) || (isUp && deltaInvert);
-    const color = delta === 0 ? "text-muted-foreground" : good ? "text-emerald-600 dark:text-emerald-400" : bad ? "text-destructive" : "text-muted-foreground";
+    const color = delta === 0 ? "text-muted-foreground" : good ? "text-emerald-700 dark:text-emerald-400" : bad ? "text-destructive" : "text-muted-foreground";
     const Arrow = delta === 0 ? Minus : isUp ? ArrowUp : ArrowDown;
     deltaNode = (
       <span className={`inline-flex items-center gap-0.5 text-[11px] font-medium ${color}`}>

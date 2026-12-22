@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Eraser, PenLine, Maximize2, Minimize2, Check, FileUp } from "lucide-react";
+import { Eraser, PenLine, Maximize2, Minimize2, Check, FileUp, Type } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { PdfSignatureImporter } from "@/components/PdfSignatureImporter";
 
@@ -26,7 +28,8 @@ export const SignaturePad = ({
   const [hasInk, setHasInk] = useState(false);
   const [manualSignature, setManualSignature] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [mode, setMode] = useState<"draw" | "pdf">("draw");
+  const [mode, setMode] = useState<"draw" | "type" | "pdf">("draw");
+  const [typedName, setTypedName] = useState("");
 
   const setupCanvas = (restore = false) => {
     const canvas = canvasRef.current;
@@ -122,7 +125,43 @@ export const SignaturePad = ({
     onChange(null);
   };
 
-  const switchMode = (nextMode: "draw" | "pdf") => {
+  /* Assinatura digitada: o nome vira imagem (mesmo formato da desenhada),
+     para quem não consegue desenhar no celular. */
+  const typedSignature = (name: string): string | null => {
+    const clean = name.trim().replace(/\s+/g, " ");
+    if (!clean) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = 900;
+    canvas.height = 260;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#111827";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    let size = 84;
+    const font = (s: number) => `italic ${s}px "Instrument Serif", Georgia, serif`;
+    ctx.font = font(size);
+    while (ctx.measureText(clean).width > canvas.width - 80 && size > 28) {
+      size -= 4;
+      ctx.font = font(size);
+    }
+    ctx.fillText(clean, canvas.width / 2, canvas.height / 2 - 10);
+    ctx.strokeStyle = "#d4d4d8";
+    ctx.beginPath();
+    ctx.moveTo(60, canvas.height - 48);
+    ctx.lineTo(canvas.width - 60, canvas.height - 48);
+    ctx.stroke();
+    return canvas.toDataURL("image/png");
+  };
+
+  const handleTypedName = (name: string) => {
+    setTypedName(name);
+    onChange(typedSignature(name));
+  };
+
+  const switchMode = (nextMode: "draw" | "type" | "pdf") => {
     if (nextMode === mode) return;
     let savedDrawing = manualSignature;
 
@@ -133,8 +172,10 @@ export const SignaturePad = ({
     }
 
     setMode(nextMode);
-    if (nextMode === "pdf") setExpanded(false);
-    onChange(nextMode === "draw" ? savedDrawing : null);
+    if (nextMode !== "draw") setExpanded(false);
+    onChange(
+      nextMode === "draw" ? savedDrawing : nextMode === "type" ? typedSignature(typedName) : null,
+    );
   };
 
   const toggleExpanded = () => {
@@ -168,30 +209,31 @@ export const SignaturePad = ({
         )}
       </div>
 
-      {allowPdf && (
-        <div className="grid grid-cols-2 rounded-lg bg-muted/50 p-1" role="group" aria-label="Forma de assinar">
+      <div
+        className={`grid ${allowPdf ? "grid-cols-3" : "grid-cols-2"} rounded-lg bg-muted/50 p-1`}
+        role="group"
+        aria-label="Forma de assinar"
+      >
+        {(
+          [
+            { id: "draw", rotulo: "Desenhar", Icon: PenLine },
+            { id: "type", rotulo: "Digitar nome", Icon: Type },
+            ...(allowPdf ? [{ id: "pdf" as const, rotulo: "Enviar PDF", Icon: FileUp }] : []),
+          ] as const
+        ).map(({ id, rotulo, Icon }) => (
           <button
+            key={id}
             type="button"
-            aria-pressed={mode === "draw"}
-            onClick={() => switchMode("draw")}
-            className={`flex h-9 items-center justify-center gap-2 rounded-md px-2 text-sm font-medium transition-colors ${
-              mode === "draw" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+            aria-pressed={mode === id}
+            onClick={() => switchMode(id)}
+            className={`flex h-10 items-center justify-center gap-2 rounded-md px-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+              mode === id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            <PenLine className="h-4 w-4" /> Desenhar
+            <Icon className="h-4 w-4" aria-hidden="true" /> {rotulo}
           </button>
-          <button
-            type="button"
-            aria-pressed={mode === "pdf"}
-            onClick={() => switchMode("pdf")}
-            className={`flex h-9 items-center justify-center gap-2 rounded-md px-2 text-sm font-medium transition-colors ${
-              mode === "pdf" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <FileUp className="h-4 w-4" /> Enviar PDF
-          </button>
-        </div>
-      )}
+        ))}
+      </div>
 
       {mode === "draw" ? (
         <>
@@ -203,6 +245,8 @@ export const SignaturePad = ({
           >
             <canvas
               ref={canvasRef}
+              role="img"
+              aria-label="Área para desenhar a assinatura. Se preferir, use a opção Digitar nome."
               style={{ touchAction: "none" }}
               className="block h-full w-full cursor-crosshair"
               onPointerDown={start}
@@ -226,6 +270,37 @@ export const SignaturePad = ({
             <p className="text-xs text-muted-foreground">{hint}</p>
           )}
         </>
+      ) : mode === "type" ? (
+        <div className="space-y-2">
+          <Label htmlFor="assinatura-digitada">Seu nome completo</Label>
+          <Input
+            id="assinatura-digitada"
+            value={typedName}
+            onChange={(e) => handleTypedName(e.target.value)}
+            placeholder="Digite seu nome para assinar"
+            autoComplete="name"
+            maxLength={80}
+          />
+          <div
+            className="grid place-items-center overflow-hidden rounded-xl border border-dashed border-border bg-white px-4"
+            style={{ height }}
+            aria-live="polite"
+          >
+            {typedName.trim() ? (
+              <span
+                className="max-w-full truncate text-center text-neutral-900"
+                style={{ fontFamily: '"Instrument Serif", Georgia, serif', fontStyle: "italic", fontSize: "clamp(28px, 7vw, 52px)" }}
+              >
+                {typedName.trim()}
+              </span>
+            ) : (
+              <span className="text-xs text-neutral-400">Sua assinatura aparece aqui</span>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Ao confirmar, o nome digitado vale como sua assinatura neste documento.
+          </p>
+        </div>
       ) : (
         <PdfSignatureImporter onChange={onChange} />
       )}

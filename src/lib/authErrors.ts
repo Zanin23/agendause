@@ -58,25 +58,21 @@ export function mensagemDeJson(mensagem: string): string {
 
 export type ContextoLogin = { projeto?: string; painel?: string };
 
-export function mensagemServidorFora(status: number | undefined, ctx: ContextoLogin = {}, codigoDoSupabase?: string): string {
+export function mensagemServidorFora(status: number | undefined, _ctx: ContextoLogin = {}, codigoDoSupabase?: string): string {
   const marcas = [status ? `erro ${status}` : "", codigoDoSupabase ?? ""].filter(Boolean).join(" · ");
   const codigo = marcas ? ` (${marcas})` : "";
-  const painel = ctx.painel ? ` Abra ${ctx.painel} — ` : " Abra o painel do Supabase — ";
   return (
     `O servidor de login está fora do ar ou instável${codigo}. Isso é problema do servidor, não da sua senha. ` +
-    `A causa mais comum é o projeto do Supabase estar pausado (o plano gratuito pausa depois de dias sem uso).` +
-    painel +
-    (ctx.projeto ? `confira se o projeto ${ctx.projeto} aparece como “Paused” e clique em “Restore/Resume”; ` : "veja se o projeto aparece como “Paused” e clique em “Restore/Resume”; ") +
-    `se estiver ativo, tente de novo em alguns minutos e use “Não consigo entrar → Verificar o acesso” para registrar o que está respondendo.`
+    `Aguarde alguns minutos e tente de novo. Se continuar, avise o administrador do sistema.`
   );
 }
 
-export function mensagemErroSemDetalhe(status: number | undefined, codigo?: string, ctx: ContextoLogin = {}): string {
+export function mensagemErroSemDetalhe(status: number | undefined, codigo?: string, _ctx: ContextoLogin = {}): string {
   const partes = [status ? `código ${status}` : "", codigo ? `motivo “${codigo}”` : ""].filter(Boolean).join(" · ");
   return (
     `O servidor de login respondeu com um erro sem detalhes${partes ? ` (${partes})` : ""}. ` +
-    `Isso normalmente é instabilidade momentânea${ctx.projeto ? ` no projeto ${ctx.projeto}` : ""}; tente novamente em alguns minutos. ` +
-    `Se continuar, use “Não consigo entrar → Verificar o acesso”, copie o diagnóstico e envie para o suporte.`
+    `Isso normalmente é instabilidade momentânea; tente novamente em alguns minutos. ` +
+    `Se continuar, avise o administrador do sistema.`
   );
 }
 
@@ -99,11 +95,11 @@ export function explicarErroDeLogin(err: unknown, ctx: ContextoLogin = {}): stri
   if (/email not confirmed|email_not_confirmed/.test(m))
     return "A conta existe, mas o e-mail ainda não foi confirmado. Peça ao administrador para confirmar o acesso (Admin → contas).";
   if (/failed to fetch|networkerror|load failed|network request failed|fetch failed/.test(m))
-    return "Não foi possível falar com o servidor de login. Veja se a internet está ok e rode “Verificar o acesso” abaixo — se o banco estiver pausado no Supabase, nada entra até reativá-lo.";
+    return "Não foi possível falar com o servidor de login. Confira sua conexão com a internet e tente de novo em alguns minutos.";
   if (/too many requests|rate limit|over_request_rate_limit|over_email_send_rate_limit/.test(m))
     return "Muitas tentativas em pouco tempo. Espere alguns minutos e tente de novo.";
   if (/provider is not enabled|unsupported provider|validation_failed/.test(m))
-    return "O login com Google ainda não está habilitado neste banco. Entre com e-mail e senha (ou habilite o Google no Supabase → Authentication → Providers).";
+    return "O login com Google não está disponível no momento. Entre com e-mail e senha.";
   if (/signups not allowed|signup_disabled|signup is disabled/.test(m))
     return "O cadastro público está desativado — as contas são criadas pelo administrador.";
   if (/user not found|user_not_found/.test(m))

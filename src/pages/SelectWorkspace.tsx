@@ -66,7 +66,7 @@ const SelectWorkspace = () => {
                   </div>
                   <h2 className="text-2xl font-semibold tracking-tight">{w.name}</h2>
                   <p className="text-sm text-muted-foreground mt-1">Base de dados {w.slug}</p>
-                  {isActive && <span className="absolute top-4 right-4 text-[10px] uppercase tracking-wider text-primary font-semibold">Atual</span>}
+                  {isActive && <span className="absolute top-4 right-4 text-xs uppercase tracking-wider text-primary font-semibold">Atual</span>}
                   {pending && <span className="absolute bottom-4 right-4 text-xs text-muted-foreground inline-flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" />Trocando</span>}
                 </button>
               );

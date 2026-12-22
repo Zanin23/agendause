@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -144,7 +145,7 @@ export function SurveyTab({
     const faltando = modulos.filter((m) => !m.optional && !secoesNoLevantamento.has(m.section));
     const linhas = faltando.flatMap((m) => perguntasDoModulo(m, banco));
     if (linhas.length === 0) return toast.message("As perguntas obrigatórias já estão no levantamento");
-    if (!confirm("Adicionar as perguntas obrigatórias que estão faltando? As perguntas atuais serão mantidas.")) return;
+    if (!await confirmDialog("Adicionar as perguntas obrigatórias que estão faltando? As perguntas atuais serão mantidas.", { destructive: false, confirmLabel: "Adicionar" })) return;
     const base = questions.length ? Math.max(...questions.map((q) => q.position)) + 1 : 0;
     const { error } = await supabase.from("survey_questions").insert(
       linhas.map((q, i) => ({
@@ -224,7 +225,7 @@ export function SurveyTab({
   };
 
   const removeQuestion = async (id: string) => {
-    if (!confirm("Remover esta pergunta?")) return;
+    if (!await confirmDialog("Remover esta pergunta?")) return;
     const { error } = await supabase.from("survey_questions").delete().eq("id", id);
     if (error) return toast.error(error.message);
     setQuestions((qs) => qs.filter((q) => q.id !== id));
@@ -251,7 +252,7 @@ export function SurveyTab({
 
   const reopen = async () => {
     if (!survey) return;
-    if (!confirm("Reabrir o questionário para o cliente editar as respostas?")) return;
+    if (!await confirmDialog("Reabrir o questionário para o cliente editar as respostas?", { destructive: false, confirmLabel: "Reabrir" })) return;
     await updateSurvey({ submitted_at: null, status: "sent" });
     toast.success("Questionário reaberto");
   };
@@ -532,10 +533,10 @@ export function SurveyTab({
 
                     <div className={`rounded-md border p-3 space-y-1 ${answerText || qFiles.length > 0 ? "border-primary/30 bg-primary/5" : "border-dashed border-border bg-muted/20"}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-[10px] font-semibold uppercase text-muted-foreground">Resposta do cliente</p>
+                          <p className="text-xs font-semibold uppercase text-muted-foreground">Resposta do cliente</p>
                           {answerText || qFiles.length > 0
-                            ? <Badge variant="secondary" className="text-[10px]">Respondida</Badge>
-                            : <Badge variant="outline" className="text-[10px]">Sem resposta</Badge>}
+                            ? <Badge variant="secondary" className="text-xs">Respondida</Badge>
+                            : <Badge variant="outline" className="text-xs">Sem resposta</Badge>}
                         </div>
                         {answerText && <p className="pt-1 text-sm font-medium whitespace-pre-wrap">{answerText}</p>}
                         {qFiles.map((f) => (

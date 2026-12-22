@@ -1,4 +1,4 @@
-import { jsPDF } from "jspdf";
+import type { jsPDF } from "jspdf";
 
 type RGB = [number, number, number];
 type FontStyle = "normal" | "bold" | "italic";
@@ -267,13 +267,15 @@ function drawPeriod(
   return startY + PERIOD_LABEL_HEIGHT + period.height;
 }
 
-export function createWeeklyAgendaPdf({
+export async function createWeeklyAgendaPdf({
   weekLabel,
   days,
 }: {
   weekLabel: string;
   days: WeeklyAgendaPdfDay[];
 }) {
+  // jsPDF só é baixado ao exportar, não ao abrir a agenda.
+  const { jsPDF } = await import("jspdf");
   const measuringPdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const dayLayouts = days.map((day) => buildDayLayout(measuringPdf, day));
   const boardWidth = dayLayouts.reduce((total, day) => total + day.width, 0)

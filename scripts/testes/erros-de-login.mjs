@@ -35,10 +35,9 @@ test('o caso da tela: 503 com mensagem "{}" vira explicação e nunca mostra {}'
   assert.ok(!msg.includes("{}"), `a mensagem não pode conter {}: ${msg}`);
   assert.match(msg, /fora do ar|instável/i);
   assert.match(msg, /não da sua senha/i);
-  assert.match(msg, /pausado/i);
-  assert.match(msg, /Restore\/Resume/);
-  assert.match(msg, /pnaupodddxrbqbjilhft/);
-  assert.match(msg, /Verificar o acesso/);
+  assert.match(msg, /administrador/i);
+  assert.ok(!msg.includes("pnaupodddxrbqbjilhft"), "não pode expor o projeto interno");
+  assert.ok(!/supabase\.com\/dashboard/i.test(msg), "não pode expor o painel interno");
 });
 
 test("todos os códigos de infraestrutura caem na mesma explicação", () => {
@@ -56,7 +55,7 @@ test('erro sem detalhe e sem status (o "{}" puro) também vira frase útil', () 
   const msg = explicarErroDeLogin(new Error("{}"));
   assert.ok(!msg.includes("{}"));
   assert.match(msg, /sem detalhes/i);
-  assert.match(msg, /Verificar o acesso/);
+  assert.match(msg, /administrador/i);
 });
 
 test("resposta JSON sem campo conhecido não vaza para a tela", () => {
@@ -85,7 +84,7 @@ test("credenciais erradas continuam com a explicação de sempre", () => {
 test("e-mail não confirmado, rate limit, Google e cadastro fechado", () => {
   assert.match(explicarErroDeLogin(Object.assign(new Error("Email not confirmed"), { code: "email_not_confirmed" })), /não foi confirmado/);
   assert.match(explicarErroDeLogin(Object.assign(new Error("Too many requests"), { status: 429, code: "over_request_rate_limit" })), /Muitas tentativas/);
-  assert.match(explicarErroDeLogin(new Error("Unsupported provider: provider is not enabled")), /Google ainda não está habilitado/);
+  assert.match(explicarErroDeLogin(new Error("Unsupported provider: provider is not enabled")), /Google não está disponível/);
   assert.match(explicarErroDeLogin(new Error("Signups not allowed for this instance")), /cadastro público está desativado/);
   assert.match(explicarErroDeLogin(new Error("User not found")), /Não existe conta com este e-mail/);
   assert.match(explicarErroDeLogin(new Error("Password should be at least 6 characters")), /pelo menos 6 caracteres/);
@@ -122,10 +121,11 @@ test("helpers de mensagem inútil/JSON", () => {
   assert.equal(mensagemDeJson("texto"), "");
 });
 
-test("mensagemServidorFora cita o painel e o projeto quando recebe o contexto", () => {
+test("mensagemServidorFora não expõe painel nem projeto, mesmo com contexto", () => {
   const msg = mensagemServidorFora(503, ctx);
-  assert.match(msg, /https:\/\/supabase\.com\/dashboard\/project\/pnaupodddxrbqbjilhft/);
+  assert.ok(!/supabase\.com\/dashboard/i.test(msg));
+  assert.ok(!msg.includes("pnaupodddxrbqbjilhft"));
   const semCtx = mensagemServidorFora(undefined);
-  assert.match(semCtx, /painel do Supabase/);
+  assert.match(semCtx, /fora do ar|instável/i);
   assert.ok(!semCtx.includes("undefined"));
 });

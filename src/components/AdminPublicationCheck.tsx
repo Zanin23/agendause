@@ -29,9 +29,9 @@ const ARQUIVOS: Record<string, { rotulo: string; conteudo: string }> = {
 };
 
 const ICONE: Record<PublicacaoItem["nivel"], JSX.Element> = {
-  ok: <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />,
+  ok: <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />,
   opcional: <Circle className="h-3.5 w-4 text-muted-foreground shrink-0 mt-1" />,
-  faltando: <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />,
+  faltando: <TriangleAlert className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />,
   erro: <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />,
 };
 
@@ -108,9 +108,9 @@ const AdminPublicationCheck = () => {
           {checando ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : tudoOk ? (
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />
           ) : (
-            <TriangleAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+            <TriangleAlert className="h-4 w-4 text-amber-700 dark:text-amber-400" />
           )}
           Conferir publicação no Supabase
         </h2>

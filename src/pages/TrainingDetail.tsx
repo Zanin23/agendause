@@ -1,4 +1,5 @@
 import { publicUrl } from "@/lib/publicUrl";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import { format } from "date-fns";
@@ -214,7 +215,7 @@ const TrainingDetail = () => {
 
   const deleteTraining = async () => {
     if (!id) return;
-    if (!confirm("Excluir este treinamento?")) return;
+    if (!await confirmDialog("Excluir este treinamento?")) return;
     const { error } = await supabase.from("trainings").delete().eq("id", id);
     if (error) {
       if (error.message.includes("documento de cancelamento assinado")) {
@@ -467,7 +468,7 @@ const TrainingDetail = () => {
   };
 
   const deleteAttachment = async (att: AttachmentRow) => {
-    if (!confirm(`Remover "${att.file_name}"?`)) return;
+    if (!await confirmDialog(`Remover "${att.file_name}"?`)) return;
     const { error: sErr } = await supabase.storage.from("training-attachments").remove([att.storage_path]);
     if (sErr) return toast.error(sErr.message);
     const { error: dErr } = await supabase.from("training_attachments").delete().eq("id", att.id);
@@ -488,7 +489,7 @@ const TrainingDetail = () => {
   };
 
   const removeGuest = async (gid: string) => {
-    if (!confirm("Remover este aceite?")) return;
+    if (!await confirmDialog("Remover este aceite?")) return;
     const { error } = await supabase.from("guest_acceptances").delete().eq("id", gid);
     if (error) return toast.error(error.message);
     toast.success("Aceite removido");

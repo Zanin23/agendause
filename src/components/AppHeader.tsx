@@ -17,6 +17,8 @@ import {
   ChevronDown,
   Settings2,
   BarChart3,
+  LogOut,
+  UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -29,6 +31,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -63,7 +67,7 @@ const navigationLinkClass = (active: boolean) =>
   }`;
 
 export const AppHeader = () => {
-  const { user, fullName } = useAuth();
+  const { user, fullName, signOut } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { theme, toggleTheme } = useTheme();
@@ -109,7 +113,7 @@ export const AppHeader = () => {
           />
           <span className="flex flex-col leading-tight min-w-0">
             <span className="font-semibold tracking-tight">TreinaCheck</span>
-            <span className="hidden sm:inline text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Use Sistemas</span>
+            <span className="hidden sm:inline text-xs uppercase tracking-[0.18em] text-muted-foreground">Use Sistemas</span>
           </span>
         </Link>
         {user && (
@@ -204,7 +208,7 @@ export const AppHeader = () => {
                   variant="ghost"
                   size="sm"
                   onClick={() => navigate("/admin")}
-                  className="hidden sm:inline-flex text-primary hover:text-primary hover:bg-primary/10 px-2"
+                  className="hidden sm:inline-flex text-primary hover:text-primary hover:bg-primary/10 px-2 min-h-11 min-w-11"
                   aria-label="Controle de Acessos"
                   title="Controle de Acessos"
                 >
@@ -215,7 +219,7 @@ export const AppHeader = () => {
                 variant="ghost"
                 size="sm"
                 onClick={() => navigate("/configuracoes")}
-                className="text-muted-foreground px-2"
+                className="text-muted-foreground px-2 min-h-11 min-w-11"
                 aria-label="Configurações"
                 title="Configurações"
               >
@@ -225,15 +229,52 @@ export const AppHeader = () => {
                 variant="ghost"
                 size="sm"
                 onClick={toggleTheme}
-                className="text-muted-foreground px-2"
+                className="text-muted-foreground px-2 min-h-11 min-w-11"
                 aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"}
                 title={theme === "dark" ? "Modo claro" : "Modo escuro"}
               >
                 {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
               </Button>
-              <Avatar className="h-8 w-8 sm:h-9 sm:w-9">
-                <AvatarFallback className="bg-primary/15 text-primary text-xs font-semibold">{initials}</AvatarFallback>
-              </Avatar>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Menu da conta"
+                    title="Menu da conta"
+                    className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-11 min-w-11 grid place-items-center"
+                  >
+                    <Avatar className="h-9 w-9 sm:h-10 sm:w-10">
+                      <AvatarFallback className="bg-primary/15 text-primary text-xs font-semibold">{initials}</AvatarFallback>
+                    </Avatar>
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuLabel className="font-normal">
+                    <span className="block text-sm font-medium truncate">{fullName || "Minha conta"}</span>
+                    {user.email && (
+                      <span className="block text-xs text-muted-foreground truncate">{user.email}</span>
+                    )}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/configuracoes">
+                      <UserRound aria-hidden="true" />
+                      Configurações da conta
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={async (event) => {
+                      event.preventDefault();
+                      await signOut();
+                      navigate("/auth", { replace: true });
+                    }}
+                  >
+                    <LogOut aria-hidden="true" />
+                    Sair da conta
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </>
         )}
@@ -242,7 +283,7 @@ export const AppHeader = () => {
             variant="ghost"
             size="sm"
             onClick={toggleTheme}
-            className="text-muted-foreground px-2"
+            className="text-muted-foreground px-2 min-h-11 min-w-11"
             aria-label={theme === "dark" ? "Ativar modo claro" : "Ativar modo escuro"}
             title={theme === "dark" ? "Modo claro" : "Modo escuro"}
           >

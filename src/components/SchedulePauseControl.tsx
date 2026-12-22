@@ -90,7 +90,7 @@ export function SchedulePauseControl({ schedule, items, canEdit, onChanged, part
       {part === "banner" && paused && (
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3">
           <div className="flex items-start gap-3 flex-1 min-w-0">
-            {schedule.status === "waiting_client" ? <UserRoundX className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" /> : <PauseCircle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />}
+            {schedule.status === "waiting_client" ? <UserRoundX className="h-5 w-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" /> : <PauseCircle className="h-5 w-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />}
             <div className="min-w-0">
               <div className="text-sm font-semibold">{PAUSE_LABELS[schedule.status]}{schedule.paused_at && ` desde ${format(d0(schedule.paused_at), "dd/MM/yyyy")}`} <span className="font-normal text-muted-foreground">· {pausedDays} dia(s)</span></div>
               <p className="text-xs text-muted-foreground">{schedule.pause_reason || "Enquanto pausado, as etapas não contam como atrasadas nos relatórios."}</p>

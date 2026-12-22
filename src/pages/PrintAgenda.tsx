@@ -26,11 +26,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { getVisitType, VISIT_TYPES } from "@/lib/visitType";
 import { trainingResponsibleNames, type TrainingResponsibleAssignment, type TrainingResponsibleOption } from "@/lib/trainingResponsible";
 import { getWeeklyAgendaDays } from "@/lib/weeklyAgenda";
-import { createWeeklyAgendaPdf, type WeeklyAgendaPdfStatus } from "@/lib/weeklyAgendaPdf";
+import type { WeeklyAgendaPdfStatus } from "@/lib/weeklyAgendaPdf";
 
 type Training = {
   id: string;
@@ -307,11 +307,11 @@ const PrintAgenda = () => {
       : { confirmed_at: new Date().toISOString(), confirmed_by: user?.id ?? null };
     const { error } = await supabase.from("trainings").update(patch).eq("id", t.id);
     if (error) {
-      toast({ title: "Erro ao atualizar", description: error.message, variant: "destructive" });
+      toast.error("Erro ao atualizar", { description: error.message });
       return;
     }
     setTrainings((prev) => prev.map((x) => (x.id === t.id ? { ...x, ...patch } as Training : x)));
-    toast({ title: isConfirmed ? "Confirmação removida" : "Agendamento confirmado" });
+    toast.success(isConfirmed ? "Confirmação removida" : "Agendamento confirmado");
   };
 
   const agendaDays = useMemo(
@@ -376,7 +376,7 @@ const PrintAgenda = () => {
     { locale: ptBR }
   )}`;
 
-  const exportPDF = () => {
+  const exportPDF = async () => {
     setExporting(true);
     try {
       const days = agendaDays.map(({ day, label, events }) => ({
@@ -422,11 +422,12 @@ const PrintAgenda = () => {
         }),
       }));
 
-      const pdf = createWeeklyAgendaPdf({ weekLabel, days });
+      const { createWeeklyAgendaPdf } = await import("@/lib/weeklyAgendaPdf");
+      const pdf = await createWeeklyAgendaPdf({ weekLabel, days });
       pdf.save(`agenda-${format(weekStart, "yyyy-MM-dd")}.pdf`);
-      toast({ title: "PDF gerado", description: "Agenda exportada em formato leve, vetorial e sem cortes." });
+      toast.success("PDF gerado", { description: "Agenda exportada em formato leve, vetorial e sem cortes." });
     } catch (e) {
-      toast({ title: "Erro ao gerar PDF", description: String(e), variant: "destructive" });
+      toast.error("Erro ao gerar PDF", { description: String(e) });
     } finally {
       setExporting(false);
     }
@@ -456,7 +457,7 @@ const PrintAgenda = () => {
       .eq("id", rescheduleData.training.id);
     setSaving(false);
     if (error) {
-      toast({ title: "Erro ao reagendar", description: error.message, variant: "destructive" });
+      toast.error("Erro ao reagendar", { description: error.message });
       return;
     }
     setTrainings((prev) =>
@@ -466,8 +467,7 @@ const PrintAgenda = () => {
           : t
       )
     );
-    toast({
-      title: "Visita reagendada",
+    toast.success("Visita reagendada", {
       description: isAllDayDuration(rescheduleData.training.duration_minutes)
         ? format(newDate, "d MMM yyyy", { locale: ptBR })
         : format(newDate, "d MMM 'às' HH:mm", { locale: ptBR }),
@@ -666,7 +666,7 @@ const PrintAgenda = () => {
         {/* Header */}
         <header className="agenda-header mb-5 flex flex-col gap-5 border-b border-neutral-200 pb-5 md:flex-row md:items-start md:justify-between md:gap-8">
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-orange-600">
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-orange-600">
               Use Sistemas · Implantação
             </p>
             <h1 className="agenda-title agenda-title-print mt-2 break-words text-[36px] uppercase leading-none sm:text-[48px]">
@@ -734,7 +734,7 @@ const PrintAgenda = () => {
                         {format(day, "dd")}
                       </span>
                     </div>
-                    <span className="rounded-full bg-white px-2 py-1 text-[10px] font-medium text-neutral-500 shadow-sm ring-1 ring-neutral-200">
+                    <span className="rounded-full bg-white px-2 py-1 text-xs font-medium text-neutral-500 shadow-sm ring-1 ring-neutral-200">
                       {events.length} {events.length === 1 ? "item" : "itens"}
                     </span>
                   </div>
@@ -809,7 +809,7 @@ const PrintAgenda = () => {
             >
               <div className="flex items-center gap-2">
                 {draggedIsAllDay ? (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-amber-950">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-xs font-extrabold uppercase tracking-wider text-amber-950">
                     <Sun className="h-3 w-3" strokeWidth={2.6} />
                     Dia todo
                   </span>
@@ -845,7 +845,7 @@ const PrintAgenda = () => {
                     {rescheduleData.training.client?.trim() || rescheduleData.training.title}
                   </div>
                   {isAllDay && (
-                    <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                    <div className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800">
                       <Sun className="h-3 w-3" strokeWidth={2.4} />
                       Visita de dia todo
                     </div>
@@ -990,7 +990,7 @@ const AgendaEventCard = ({
       <div className="flex items-start gap-2 pr-6">
         {allDay ? (
           <span
-            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-extrabold uppercase leading-4 tracking-wider text-amber-950 shadow-sm"
+            className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-xs font-extrabold uppercase leading-4 tracking-wider text-amber-950 shadow-sm"
             title="Visita de dia todo"
           >
             <Sun className="h-3 w-3" strokeWidth={2.8} />
@@ -1014,16 +1014,16 @@ const AgendaEventCard = ({
         <VisitIcon className="h-3 w-3" strokeWidth={2.4} />
       </span>
 
-      {activity && <p className="mt-1 line-clamp-2 break-words text-[10px] leading-snug text-neutral-600">{activity}</p>}
-      <p className="mt-1 line-clamp-2 text-[9px] text-neutral-500">
+      {activity && <p className="mt-1 line-clamp-2 break-words text-xs leading-snug text-neutral-600">{activity}</p>}
+      <p className="mt-1 line-clamp-2 text-xs text-neutral-500">
         {allDay ? "Dia todo" : `${training.duration_minutes} min`} · {visitType.label}{training.location ? ` · ${training.location}` : ""}
       </p>
       {responsibleNames && (
-        <p className="mt-1 line-clamp-2 break-words text-[9px] leading-snug text-neutral-500">{responsibleNames}</p>
+        <p className="mt-1 line-clamp-2 break-words text-xs leading-snug text-neutral-500">{responsibleNames}</p>
       )}
       {cardNote && (
         <p
-          className="mt-1 line-clamp-2 break-words text-[9px] italic leading-snug"
+          className="mt-1 line-clamp-2 break-words text-xs italic leading-snug"
           style={{ color: training.status === "cancelado" ? visual.text : "#6B7280" }}
         >
           {cardNote}
@@ -1069,7 +1069,7 @@ const AgendaEventCard = ({
             data-pdf-hidden="true"
             aria-label={training.confirmed_at ? "Remover confirmação" : "Confirmar visita"}
             title={training.confirmed_at ? "Remover confirmação interna" : "Confirmar visita"}
-            className="no-print absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-white text-neutral-500 opacity-0 shadow-sm ring-1 ring-neutral-200 transition hover:text-emerald-600 group-hover:opacity-100 focus:opacity-100"
+            className="no-print absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-white text-neutral-500 opacity-0 shadow-sm ring-1 ring-neutral-200 transition hover:text-emerald-700 dark:text-emerald-400 group-hover:opacity-100 focus:opacity-100"
             onClick={(event) => {
               event.stopPropagation();
               onToggleConfirm();
@@ -1087,15 +1087,15 @@ const AgendaEventCard = ({
 const PeriodTitle = ({ label, count, allDay = false }: { label: string; count: number; allDay?: boolean }) => (
   <div className="flex items-center gap-2">
     {allDay ? (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-[0.16em] text-amber-950 shadow-sm">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-extrabold uppercase tracking-[0.16em] text-amber-950 shadow-sm">
         <Sun className="h-3 w-3" strokeWidth={2.8} />
         {label}
       </span>
     ) : (
-      <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-orange-600">{label}</span>
+      <span className="text-xs font-semibold uppercase tracking-[0.16em] text-orange-600">{label}</span>
     )}
     <span className={`h-px flex-1 ${allDay ? "bg-amber-300" : "bg-orange-100"}`} />
-    <span className="text-[9px] tabular-nums text-neutral-400">{count}</span>
+    <span className="text-xs tabular-nums text-neutral-400">{count}</span>
   </div>
 );
 

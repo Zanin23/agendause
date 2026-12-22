@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { StickyNote, Plus, Trash2, Pencil, Save, X, Building2, CalendarDays, PlusCircle, Search, Feather, Paperclip, FileText, Image as ImageIcon, Download, Loader2, ListChecks, Camera, PenLine, Eraser } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -286,7 +287,7 @@ const Notes = () => {
   };
 
   const removeAttachment = async (att: Attachment) => {
-    if (!confirm(`Remover o anexo "${att.file_name}"?`)) return;
+    if (!await confirmDialog(`Remover o anexo "${att.file_name}"?`)) return;
     await supabase.storage.from("note-attachments").remove([att.storage_path]);
     const { error } = await supabase.from("note_attachments" as any).delete().eq("id", att.id);
     if (error) return toast.error(error.message);
@@ -294,7 +295,7 @@ const Notes = () => {
   };
 
   const remove = async (id: string) => {
-    if (!confirm("Remover esta anotação?")) return;
+    if (!await confirmDialog("Remover esta anotação?")) return;
     const noteAtts = attachments.filter((a) => a.note_id === id);
     if (noteAtts.length > 0) {
       await supabase.storage.from("note-attachments").remove(noteAtts.map((a) => a.storage_path));
@@ -470,7 +471,7 @@ const Notes = () => {
                     <StickyNote className="h-4 w-4" />
                   </span>
                   <span className="flex-1 min-w-0 truncate text-sm font-medium">Anotações livres</span>
-                  <span className="shrink-0 text-[10px] tracking-widest uppercase text-muted-foreground/70">
+                  <span className="shrink-0 text-xs tracking-widest uppercase text-muted-foreground/70">
                     {String(notes.filter((n) => !n.company).length).padStart(2, "0")}
                   </span>
                 </button>
@@ -492,7 +493,7 @@ const Notes = () => {
                       }`}
                     >
                       <span
-                        className={`flex h-8 w-8 items-center justify-center rounded-md text-[10px] font-semibold tracking-wider shrink-0 transition-colors ${
+                        className={`flex h-8 w-8 items-center justify-center rounded-md text-xs font-semibold tracking-wider shrink-0 transition-colors ${
                           active
                             ? "bg-primary text-primary-foreground"
                             : "bg-muted text-muted-foreground group-hover:bg-primary/15 group-hover:text-primary"
@@ -502,7 +503,7 @@ const Notes = () => {
                       </span>
                       <span className="flex-1 min-w-0 truncate text-sm font-medium">{c}</span>
                       <span
-                        className={`shrink-0 text-[10px] tracking-widest uppercase ${
+                        className={`shrink-0 text-xs tracking-widest uppercase ${
                           active ? "text-primary" : "text-muted-foreground/70"
                         }`}
                       >

@@ -410,7 +410,7 @@ export default function ClientDetail() {
                           className="w-full rounded-t-md bg-primary/80 transition-all"
                           style={{ height: `${(v / byMonth.max) * 100}%`, minHeight: 4 }}
                         />
-                        <span className="text-[10px] text-muted-foreground">{k}</span>
+                        <span className="text-xs text-muted-foreground">{k}</span>
                       </div>
                     ))}
                   </div>

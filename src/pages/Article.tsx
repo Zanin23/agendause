@@ -16,7 +16,7 @@ import {
 import { getArticleBySlug } from "@/data/articles";
 import { Helmet } from "react-helmet-async";
 
-const SITE_URL = "https://agendause.lovable.app";
+const SITE_URL = "https://agendause.vercel.app";
 
 const Article = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -38,7 +38,7 @@ const Article = () => {
   return (
     <div className="min-h-screen bg-background">
       <Helmet>
-        <title>{`${articleData.title} — Voyager Press`}</title>
+        <title>{`${articleData.title} — TreinaCheck`}</title>
         <meta name="description" content={description} />
         <link rel="canonical" href={url} />
         <meta property="og:type" content="article" />
@@ -89,7 +89,7 @@ const Article = () => {
             {/* Author Info */}
             <div className="flex items-center gap-4 mb-12">
               <div className="w-[3.125rem] h-[3.125rem] rounded-full overflow-hidden">
-                <img
+                <img loading="lazy" decoding="async"
                   src={articleData.author.avatar}
                   alt={articleData.author.name}
                   className="w-full h-full object-cover"
@@ -107,7 +107,7 @@ const Article = () => {
 
             {/* Hero Image - Full Width */}
             <div className="w-full aspect-square overflow-hidden">
-              <img
+              <img loading="lazy" decoding="async"
                 src={articleData.heroImage}
                 alt={articleData.title}
                 className="w-full h-full object-cover"
@@ -137,7 +137,7 @@ const Article = () => {
                   return (
                     <figure key={index} className="my-12">
                       <div className="relative w-full aspect-[16/9] overflow-hidden bg-muted">
-                        <img
+                        <img loading="lazy" decoding="async"
                           src={block.src}
                           alt={block.alt}
                           className="w-full h-full object-cover"
@@ -211,7 +211,7 @@ const Article = () => {
       <footer className="border-t border-border mt-12">
         <div className="article-grid py-12">
           <div className="article-hero text-center text-sm text-muted-foreground">
-            <p>© 2024 Voyager Press. All rights reserved.</p>
+            <p>© 2024 TreinaCheck. All rights reserved.</p>
           </div>
         </div>
       </footer>

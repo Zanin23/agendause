@@ -1,4 +1,5 @@
 import { publicUrl } from "@/lib/publicUrl";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { format } from "date-fns";
@@ -213,7 +214,7 @@ export default function ScheduleEditor() {
 
   const finalizeLinkedTraining = async (item: Item) => {
     if (!item.training_id) return;
-    if (!confirm("Finalizar a visita vinculada? Esta etapa também será marcada como concluída.")) return;
+    if (!await confirmDialog("Finalizar a visita vinculada? Esta etapa também será marcada como concluída.", { destructive: false, confirmLabel: "Finalizar" })) return;
     const { error } = await supabase
       .from("trainings")
       .update({ status: "concluido" })
@@ -287,7 +288,7 @@ export default function ScheduleEditor() {
   };
   const removePhase = async (phaseId: string) => {
     if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
-    if (!confirm("Remover esta fase e todos os itens?")) return;
+    if (!await confirmDialog("Remover esta fase e todos os itens?")) return;
     const { data, error } = await supabase
       .from("schedule_phases")
       .delete()
@@ -561,7 +562,7 @@ export default function ScheduleEditor() {
 
   const removeModule = async (moduleId: string) => {
     if (!canEdit) return toast.error("Sem permissão para alterar este cronograma");
-    if (!confirm("Remover este módulo? As fases continuam no cronograma (só o agrupamento sai).")) return;
+    if (!await confirmDialog("Remover este módulo? As fases continuam no cronograma (só o agrupamento sai).")) return;
     const { data, error } = await supabase.from("schedule_modules").delete().eq("id", moduleId).select("id");
     if (error) { toast.error(error.message); await reloadModules(); return; }
     if (!data || data.length === 0) {
@@ -636,7 +637,7 @@ export default function ScheduleEditor() {
   };
   /** Botão "Remover" dos detalhes da etapa: confirma antes de apagar. */
   const confirmarRemocaoDaEtapa = async (phaseId: string, itemId: string) => {
-    if (!confirm("Remover esta etapa do cronograma? Ela também sai da impressão/PDF.")) return;
+    if (!await confirmDialog("Remover esta etapa do cronograma? Ela também sai da impressão/PDF.")) return;
     await removeItem(phaseId, itemId);
   };
   const selecionadosDaFase = (phaseId: string) => selecionados[phaseId] ?? [];
@@ -717,7 +718,7 @@ export default function ScheduleEditor() {
   const removerSelecionadas = async (phase: Phase) => {
     const ids = selecionadosDaFase(phase.id);
     if (!ids.length) return;
-    if (!confirm(`Remover ${ids.length} etapa(s) selecionada(s)? Elas também saem da impressão/PDF.`)) return;
+    if (!await confirmDialog(`Remover ${ids.length} etapa(s) selecionada(s)? Elas também saem da impressão/PDF.`)) return;
     await removeItems(phase.id, ids);
   };
   const duplicateItem = async (phase: Phase, item: Item) => {
@@ -830,7 +831,7 @@ export default function ScheduleEditor() {
             <div className="min-w-0">
               <h1 className="text-base sm:text-lg font-semibold truncate flex items-center gap-2">
                 {livre && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 shrink-0">
+                  <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300 shrink-0">
                     <ListPlus className="h-3 w-3" /> Livre{schedule.subject ? ` · ${schedule.subject}` : ""}
                   </span>
                 )}
@@ -1001,7 +1002,7 @@ export default function ScheduleEditor() {
             <div className="h-full bg-primary transition-all" style={{ width: `${progress.pct}%` }} />
           </div>
           {schedule.accepted_at && (
-            <p className="text-xs text-emerald-600 dark:text-emerald-400">
+            <p className="text-xs text-emerald-700 dark:text-emerald-400">
               ✓ Aceito por {schedule.accepted_by} em {formatarData(schedule.accepted_at, "d MMM yyyy HH:mm")}
             </p>
           )}
@@ -1166,7 +1167,7 @@ export default function ScheduleEditor() {
                   }`}
                 >
                   <div className="flex items-center gap-2">
-                    <div className={`shrink-0 w-6 h-6 rounded-full grid place-items-center text-[10px] font-mono ${
+                    <div className={`shrink-0 w-6 h-6 rounded-full grid place-items-center text-xs font-mono ${
                       isComplete ? "bg-primary text-primary-foreground" :
                       isActive ? "border border-primary text-primary" : "border border-border text-muted-foreground"
                     }`}>
@@ -1174,7 +1175,7 @@ export default function ScheduleEditor() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-xs font-medium truncate">{phase.title}</p>
-                      <p className="text-[10px] text-muted-foreground">{done}/{total}</p>
+                      <p className="text-xs text-muted-foreground">{done}/{total}</p>
                     </div>
                   </div>
                   <div className="mt-1.5 h-1 rounded-full bg-muted overflow-hidden">
@@ -1357,8 +1358,8 @@ export default function ScheduleEditor() {
                                 />
                               )}
                               <button
-                                onClick={() => {
-                                  if (item.status === "validated" && !confirm("Esta etapa foi validada por assinatura do cliente. Reabrir como pendente?")) return;
+                                onClick={async () => {
+                                  if (item.status === "validated" && !(await confirmDialog("Esta etapa foi validada por assinatura do cliente. Reabrir como pendente?", { destructive: false, confirmLabel: "Reabrir" }))) return;
                                   const concluida = estaConcluida(item.status);
                                   updateItem(phase.id, item.id, {
                                     status: concluida ? "pending" : "done",
@@ -1387,23 +1388,23 @@ export default function ScheduleEditor() {
                                 {item.training_id && (() => {
                                   const t = trainings.find((x) => x.id === item.training_id);
                                   if (!t) return (
-                                    <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary">
+                                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-primary/10 text-primary">
                                       <Link2 className="h-3 w-3" /> Visita
                                     </span>
                                   );
                                   return (
-                                    <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary">
+                                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded bg-primary/10 text-primary">
                                       <CalendarDays className="h-3 w-3" />
                                       {formatarData(t.scheduled_at, "d MMM HH:mm")}
                                     </span>
                                   );
                                 })()}
-                                <span className={`text-[10px] px-2 py-0.5 rounded ${STATUS_COLORS[item.status]}`}>
+                                <span className={`text-xs px-2 py-0.5 rounded ${STATUS_COLORS[item.status]}`}>
                                   {STATUS_LABELS[item.status]}
                                 </span>
                                 {emAndamento(item.status) && !item.cancelled_at && passouDaDataPrevista(item.planned_date, hojeIso) && (
                                   <span
-                                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium"
+                                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium"
                                     style={{ backgroundColor: `${COR_AVISO}1F`, color: COR_AVISO, border: `1px solid ${COR_AVISO}66` }}
                                     title="Tarefa em andamento que passou da data prevista — segue em andamento, não é atraso"
                                   >
@@ -1413,7 +1414,7 @@ export default function ScheduleEditor() {
                                 )}
                                 {assinaturaPendente(item) && (
                                   <span
-                                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-semibold"
+                                    className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold"
                                     style={{ backgroundColor: COR_PENDENTE_ASSINATURA, color: "#1C1917" }}
                                     title="Etapa concluída aguardando a assinatura do cliente"
                                   >
@@ -1423,7 +1424,7 @@ export default function ScheduleEditor() {
                                 )}
                                 {assinaturaDispensada(item) && (
                                   <span
-                                    className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+                                    className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
                                     title="Pendência de assinatura anterior dispensada pela equipe"
                                   >
                                     Assinatura dispensada
@@ -1441,7 +1442,7 @@ export default function ScheduleEditor() {
                                   placeholder="Título do item" />
                                 <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2">
                                   <div className="space-y-1">
-                                    <label className="text-[10px] uppercase text-muted-foreground">Prevista</label>
+                                    <label className="text-xs uppercase text-muted-foreground">Prevista</label>
                                     <div className="flex items-center gap-1">
                                       <Input type="date" value={item.planned_date || ""} onChange={(e) => updateItem(phase.id, item.id, { planned_date: e.target.value || null })} disabled={!canEdit} />
                                       {canEdit && item.planned_date && (
@@ -1459,11 +1460,11 @@ export default function ScheduleEditor() {
                                     </div>
                                   </div>
                                   <div className="space-y-1">
-                                    <label className="text-[10px] uppercase text-muted-foreground">Conclusão</label>
+                                    <label className="text-xs uppercase text-muted-foreground">Conclusão</label>
                                     <Input type="date" value={item.done_date || ""} onChange={(e) => updateItem(phase.id, item.id, { done_date: e.target.value || null })} disabled={!canEdit} />
                                   </div>
                                   <div className="space-y-1">
-                                    <label className="text-[10px] uppercase text-muted-foreground">Status</label>
+                                    <label className="text-xs uppercase text-muted-foreground">Status</label>
                                     <select
                                       value={pendingOverdueStatus[item.id] ? "overdue" : item.status}
                                       onChange={(e) => changeItemStatus(phase, item, e.target.value)}
@@ -1474,12 +1475,12 @@ export default function ScheduleEditor() {
                                     </select>
                                   </div>
                                   <div className="space-y-1">
-                                    <label className="text-[10px] uppercase text-muted-foreground">Responsável</label>
+                                    <label className="text-xs uppercase text-muted-foreground">Responsável</label>
                                     <Input value={item.assignee || ""} onChange={(e) => updateItem(phase.id, item.id, { assignee: e.target.value || null })} disabled={!canEdit} />
                                   </div>
                                 </div>
                                 <div className="space-y-1.5">
-                                  <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Observações</label>
+                                  <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Observações</label>
                                   <Textarea
                                     placeholder="Observação interna opcional da tarefa…"
                                     value={item.notes || ""}
@@ -1990,7 +1991,7 @@ function ModulesPanel({
 
                 <div className="grid sm:grid-cols-3 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[10px] uppercase text-muted-foreground">Início previsto</label>
+                    <label className="text-xs uppercase text-muted-foreground">Início previsto</label>
                     <Input
                       type="date"
                       value={m.planned_start_date || ""}
@@ -1999,7 +2000,7 @@ function ModulesPanel({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] uppercase text-muted-foreground">Finalização prevista</label>
+                    <label className="text-xs uppercase text-muted-foreground">Finalização prevista</label>
                     <Input
                       type="date"
                       value={m.planned_end_date || ""}
@@ -2008,7 +2009,7 @@ function ModulesPanel({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[10px] uppercase text-muted-foreground">Finalização real</label>
+                    <label className="text-xs uppercase text-muted-foreground">Finalização real</label>
                     <Input
                       type="date"
                       value={m.actual_end_date || ""}
@@ -2032,7 +2033,7 @@ function ModulesPanel({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase text-muted-foreground">Fases deste módulo</label>
+                  <label className="text-xs uppercase text-muted-foreground">Fases deste módulo</label>
                   <div className="flex flex-wrap gap-1.5">
                     {m.phase_ids.map((pid) => {
                       const f = phases.find((p) => p.id === pid);
@@ -2068,7 +2069,7 @@ function ModulesPanel({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] uppercase text-muted-foreground">Motivo de atraso</label>
+                  <label className="text-xs uppercase text-muted-foreground">Motivo de atraso</label>
                   <Textarea
                     rows={2}
                     value={m.delay_reason || ""}

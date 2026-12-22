@@ -200,7 +200,7 @@ export const ResponsaveisAtendimentosCard = () => {
 
       {/* Lista padrão do sistema — sempre disponível */}
       <div className="rounded-xl border border-border/70 bg-background/50 p-4">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Lista padrão do sistema — sempre disponível
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -249,7 +249,7 @@ export const ResponsaveisAtendimentosCard = () => {
             <>
               <div>
                 <div className="mb-2 flex items-center justify-between">
-                  <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                     Cadastrados nesta base ({ativos.length})
                   </p>
                   {carregando && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
@@ -276,7 +276,7 @@ export const ResponsaveisAtendimentosCard = () => {
                             {pessoa.profile_id ? pessoa.email ?? "Usuário da base" : "Nome livre · sem acesso ao sistema"}
                           </span>
                         </span>
-                        <Badge variant="outline" className="hidden shrink-0 text-[10px] sm:inline-flex">
+                        <Badge variant="outline" className="hidden shrink-0 text-xs sm:inline-flex">
                           {pessoa.profile_id ? "Usuário" : "Nome livre"}
                         </Badge>
                         <Button
@@ -308,7 +308,7 @@ export const ResponsaveisAtendimentosCard = () => {
               {/* Arquivados */}
               {arquivados.length > 0 && (
                 <div>
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                     Arquivados ({arquivados.length})
                   </p>
                   <ul className="divide-y divide-border overflow-hidden rounded-xl border border-dashed border-border/80">
@@ -316,7 +316,7 @@ export const ResponsaveisAtendimentosCard = () => {
                       <li key={pessoa.id} className="flex items-center gap-3 px-3 py-2 opacity-70">
                         <span
                           aria-hidden="true"
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-bold text-muted-foreground"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-bold text-muted-foreground"
                         >
                           {iniciais(pessoa.display_name)}
                         </span>
@@ -340,7 +340,7 @@ export const ResponsaveisAtendimentosCard = () => {
 
               {/* Adicionar */}
               <form onSubmit={adicionar} className="rounded-xl border border-border bg-background/50 p-4">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
                   Acrescentar responsável
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-2">

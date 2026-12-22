@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Plus, ClipboardList, ExternalLink, Trash2, Send, CheckCircle2, Network, ListPlus, Building2, RotateCcw } from "lucide-react";
+import { Plus, ClipboardList, Search, ExternalLink, Trash2, Send, CheckCircle2, Network, ListPlus, Building2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -12,6 +13,8 @@ import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { CardListSkeleton } from "@/components/PageSkeleton";
 import { BackButton } from "@/components/BackButton";
 import {
   ehCronogramaLivre,
@@ -72,11 +75,11 @@ function ScheduleCard({
             <h3 className="font-semibold break-words flex items-center gap-2">
               {tituloDoCronograma(r)}
               {livre ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300">
                   <ListPlus className="h-3 w-3" /> Livre{r.subject ? ` · ${r.subject}` : ""}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
                   <Building2 className="h-3 w-3" /> Implantação
                 </span>
               )}
@@ -95,27 +98,27 @@ function ScheduleCard({
             {r.accepted_at && <Badge variant="success">Aceito</Badge>}
             <Badge variant={statusVariant(r.status)}>{statusLabel(r.status)}</Badge>
             {r.status === "draft" && (
-              <Button variant="ghost" size="sm" title="Publicar (tornar ativo)" onClick={onPublicar}>
+              <Button variant="ghost" size="sm" title="Publicar (tornar ativo)" aria-label="Publicar (tornar ativo)" className="min-h-11 min-w-11" onClick={onPublicar}>
                 <Send className="h-4 w-4" />
               </Button>
             )}
             {r.status === "active" && (r.progress ?? 0) === 100 && (
-              <Button variant="ghost" size="sm" title="Marcar como concluído" onClick={onConcluir}>
+              <Button variant="ghost" size="sm" title="Marcar como concluído" aria-label="Marcar como concluído" className="min-h-11 min-w-11" onClick={onConcluir}>
                 <CheckCircle2 className="h-4 w-4" />
               </Button>
             )}
             {r.status === "completed" && (
-              <Button variant="ghost" size="sm" title="Reabrir (voltar para ativo)" onClick={onReabrir}>
+              <Button variant="ghost" size="sm" title="Reabrir (voltar para ativo)" aria-label="Reabrir (voltar para ativo)" className="min-h-11 min-w-11" onClick={onReabrir}>
                 <RotateCcw className="h-4 w-4" />
               </Button>
             )}
-            <Button variant="ghost" size="sm" onClick={onVisualizar} title="Ver organograma">
+            <Button variant="ghost" size="sm" onClick={onVisualizar} title="Ver organograma" aria-label="Ver organograma" className="min-h-11 min-w-11">
               <Network className="h-4 w-4" />
             </Button>
-            <Button variant="ghost" size="sm" onClick={onEditar} title={concluido ? "Abrir" : "Editar"}>
+            <Button variant="ghost" size="sm" onClick={onEditar} title={concluido ? "Abrir" : "Editar"} aria-label={concluido ? "Abrir cronograma" : "Editar cronograma"} className="min-h-11 min-w-11">
               <ExternalLink className="h-4 w-4" />
             </Button>
-            <Button variant="ghost" size="sm" onClick={onRemover} className="text-destructive" title="Remover">
+            <Button variant="ghost" size="sm" onClick={onRemover} className="text-destructive min-h-11 min-w-11" title="Remover" aria-label="Remover cronograma">
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>
@@ -146,6 +149,7 @@ export default function Schedules() {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [filtro, setFiltro] = useState<"todos" | "implantacao" | "livre">("todos");
+  const [busca, setBusca] = useState("");
 
   const load = async () => {
     setLoading(true);
@@ -192,15 +196,23 @@ export default function Schedules() {
           .filter((r) => hasSchedulePermission(r.id))
           .filter((r) =>
             filtro === "todos" ? true : filtro === "livre" ? ehCronogramaLivre(r) : !ehCronogramaLivre(r),
-          ),
+          )
+          .filter((r) => {
+            const termo = busca.trim().toLowerCase();
+            if (!termo) return true;
+            return [tituloDoCronograma(r), r.client_name, r.subject ?? ""]
+              .join(" ")
+              .toLowerCase()
+              .includes(termo);
+          }),
       ),
     // hasSchedulePermission depende das permissões carregadas (schedulePermissions/screenPermissions/isAdmin)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, filtro, schedulePermissions, screenPermissions, isAdmin],
+    [rows, filtro, busca, schedulePermissions, screenPermissions, isAdmin],
   );
 
   const remove = async (id: string) => {
-    if (!confirm("Remover este cronograma?")) return;
+    if (!await confirmDialog("Remover este cronograma?")) return;
     // `.select("id")` mostra se a exclusão aconteceu: RLS bloqueado não é erro,
     // é "zero linhas" — e o cronograma continuaria aparecendo.
     const { data, error } = await supabase
@@ -288,6 +300,16 @@ export default function Schedules() {
 
         {!loading && rows.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[12rem]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <Input
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                placeholder="Buscar cronograma ou empresa…"
+                aria-label="Buscar cronograma ou empresa"
+                className="pl-9"
+              />
+            </div>
             {([
               { id: "todos", rotulo: `Todos (${rows.length})` },
               { id: "implantacao", rotulo: `Implantações (${rows.filter((r) => !ehCronogramaLivre(r)).length})` },
@@ -297,8 +319,11 @@ export default function Schedules() {
                 key={f.id}
                 type="button"
                 onClick={() => setFiltro(f.id)}
-                className={`px-3 h-8 rounded-full border text-sm transition-colors ${
-                  filtro === f.id ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:text-foreground"
+                aria-pressed={filtro === f.id}
+                className={`px-4 h-10 rounded-full border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  filtro === f.id
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border text-muted-foreground hover:text-foreground hover:border-primary/50"
                 }`}
               >
                 {f.rotulo}
@@ -308,7 +333,7 @@ export default function Schedules() {
         )}
 
         {loading ? (
-          <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">Carregando…</CardContent></Card>
+          <CardListSkeleton rows={4} label="Carregando cronogramas" />
         ) : rows.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center space-y-3">
@@ -317,6 +342,35 @@ export default function Schedules() {
               <Button onClick={() => navigate("/cronogramas/novo")}>
                 <Plus className="h-4 w-4" /> Criar primeiro cronograma
               </Button>
+            </CardContent>
+          </Card>
+        ) : ativos.length === 0 && concluidos.length === 0 ? (
+          <Card>
+            <CardContent className="py-12 text-center space-y-3">
+              <ClipboardList className="h-10 w-10 mx-auto text-muted-foreground/60" />
+              <p className="text-muted-foreground">
+                {busca.trim()
+                  ? `Nenhum cronograma encontrado para “${busca.trim()}”.`
+                  : filtro === "livre"
+                    ? "Nenhum cronograma livre por aqui ainda."
+                    : "Nenhum cronograma neste filtro."}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {(busca.trim() || filtro !== "todos") && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setBusca("");
+                      setFiltro("todos");
+                    }}
+                  >
+                    Limpar busca e filtro
+                  </Button>
+                )}
+                <Button onClick={() => navigate("/cronogramas/novo")}>
+                  <Plus className="h-4 w-4" /> Novo cronograma
+                </Button>
+              </div>
             </CardContent>
           </Card>
         ) : (

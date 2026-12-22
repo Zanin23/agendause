@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { AppHeader } from "@/components/AppHeader";
+import { CardListSkeleton } from "@/components/PageSkeleton";
 import { BackButton } from "@/components/BackButton";
 import { SEO } from "@/components/SEO";
 import { Badge } from "@/components/ui/badge";
@@ -41,7 +42,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { usePermissions } from "@/hooks/usePermissions";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -133,7 +134,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 const SITUACAO_ITEM: Record<string, { label: string; cls: string }> = {
-  concluido: { label: "Concluído", cls: "text-emerald-600 dark:text-emerald-400" },
+  concluido: { label: "Concluído", cls: "text-emerald-700 dark:text-emerald-400" },
   andamento: { label: "Em andamento", cls: "text-sky-600 dark:text-sky-400" },
   risco: { label: "Bloqueado", cls: "text-destructive" },
   pendente: { label: "Pendente", cls: "text-muted-foreground" },
@@ -238,19 +239,14 @@ const Implantacoes = () => {
         if (error) throw error;
         const r = (data || {}) as { criados?: number; atualizados?: number };
         if (!silencioso || (r.criados || 0) > 0) {
-          toast({
-            title: "Cronogramas publicados no relatório",
+          toast.success("Cronogramas publicados no relatório", {
             description: `${r.criados || 0} empresa(s) criada(s) · ${r.atualizados || 0} atualizada(s).`,
           });
         }
         await carregar();
       } catch (e) {
         if (!silencioso) {
-          toast({
-            title: "Não foi possível sincronizar",
-            description: (e as Error).message,
-            variant: "destructive",
-          });
+          toast.error("Não foi possível sincronizar", { description: (e as Error).message });
         }
       } finally {
         setSincronizando(false);
@@ -406,8 +402,8 @@ const Implantacoes = () => {
             <Card key={k.label}>
               <CardContent className="p-3">
                 <p className="text-xs text-muted-foreground">{k.label}</p>
-                <p className="text-2xl font-semibold tabular-nums mt-0.5">{k.valor}</p>
-                <p className="text-[11px] text-muted-foreground truncate">{k.hint}</p>
+                <p className="text-2xl font-semibold tabular-nums mt-0.5">{carregando ? "—" : k.valor}</p>
+                <p className="text-xs text-muted-foreground truncate">{carregando ? "Carregando…" : k.hint}</p>
               </CardContent>
             </Card>
           ))}
@@ -422,7 +418,7 @@ const Implantacoes = () => {
           <select
             value={filtro}
             onChange={(e) => setFiltro(e.target.value as typeof filtro)}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            className="h-11 rounded-md border border-input bg-background px-3 text-[16px] sm:text-sm"
           >
             <option value="todos">Todas</option>
             <option value="risco">Atenção / risco</option>
@@ -432,13 +428,11 @@ const Implantacoes = () => {
             <option value="sem-agenda">Só no relatório (sem cronograma)</option>
             <option value="sem-relatorio">Só na agenda (sem relatório)</option>
           </select>
-          <span className="text-sm text-muted-foreground">{lista.length} de {dados.length}</span>
+          <span className="text-sm text-muted-foreground">{carregando ? "Carregando…" : `${lista.length} de ${dados.length}`}</span>
         </div>
 
         {carregando ? (
-          <div className="py-16 text-center text-muted-foreground">
-            <Loader2 className="h-6 w-6 animate-spin mx-auto" />
-          </div>
+          <CardListSkeleton rows={4} label="Carregando implantações" />
         ) : lista.length === 0 ? (
           <Card>
             <CardContent className="p-10 text-center text-muted-foreground">
@@ -582,7 +576,7 @@ const Implantacoes = () => {
                     {/* linha de visitas */}
                     <div className="px-4 sm:px-5 pb-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
                       <span className="inline-flex items-center gap-1">
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> {l.visitas_realizadas || 0} realizadas
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" /> {l.visitas_realizadas || 0} realizadas
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <CalendarClock className="h-3.5 w-3.5 text-sky-600" /> {l.visitas_agendadas || 0} agendadas
@@ -620,14 +614,14 @@ const Implantacoes = () => {
                                   className={`rounded-xl border px-2.5 py-2 ${est.cls}`}
                                   title={f[1] ? `${FASES[i]}: ${est.label} · ${f[1]}` : `${FASES[i]}: ${est.label}`}
                                 >
-                                  <p className="text-[10px] font-medium uppercase tracking-wide opacity-80 leading-tight">
+                                  <p className="text-xs font-medium uppercase tracking-wide opacity-80 leading-tight">
                                     {FASES[i]}
                                   </p>
                                   <p className="text-xs font-semibold mt-1 flex items-center gap-1.5">
                                     <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${est.ponto}`} />
                                     {est.label}
                                   </p>
-                                  <p className="text-[10px] opacity-80 truncate">{f[1] || "—"}</p>
+                                  <p className="text-xs opacity-80 truncate">{f[1] || "—"}</p>
                                 </div>
                               );
                             })}
@@ -658,7 +652,7 @@ const Implantacoes = () => {
                                               <span className="min-w-0 flex-1">
                                                 {item.atividade}
                                                 {item.categoria === "visita" && (
-                                                  <Badge variant="outline" className="ml-2 text-[10px]">visita</Badge>
+                                                  <Badge variant="outline" className="ml-2 text-xs">visita</Badge>
                                                 )}
                                                 <span className="block text-[11px] text-muted-foreground">
                                                   {item.data ? `previsto ${diaCurto(item.data)}` : "sem data prevista"}
@@ -829,10 +823,10 @@ const EditarRelatorio = ({
         .from("documentos")
         .upsert({ id: linha.id, dados: novos, ordem: linha.ordem ?? 0 }, { onConflict: "id" });
       if (error) throw error;
-      toast({ title: "Relatório atualizado", description: `${linha.nome} — salvo para todo mundo.` });
+      toast.success("Relatório atualizado", { description: `${linha.nome} — salvo para todo mundo.` });
       onSalvo();
     } catch (e) {
-      toast({ title: "Não foi possível salvar", description: (e as Error).message, variant: "destructive" });
+      toast.error("Não foi possível salvar", { description: (e as Error).message });
     } finally {
       setSalvando(false);
     }

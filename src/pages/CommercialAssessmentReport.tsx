@@ -25,7 +25,7 @@ function ReportSection({ title, children }: { title: string; children: React.Rea
 }
 
 function KeyValue({ label, value }: { label: string; value: React.ReactNode }) {
-  return <div className="min-w-0"><div className="text-[10px] uppercase tracking-wide text-muted-foreground print:text-gray-500">{label}</div><div className="mt-0.5 whitespace-pre-wrap break-words text-sm print:text-black">{value || "—"}</div></div>;
+  return <div className="min-w-0"><div className="text-xs uppercase tracking-wide text-muted-foreground print:text-gray-500">{label}</div><div className="mt-0.5 whitespace-pre-wrap break-words text-sm print:text-black">{value || "—"}</div></div>;
 }
 
 function Restricted() {

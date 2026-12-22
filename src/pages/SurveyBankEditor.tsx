@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { confirmDialog } from "@/components/ConfirmDialog";
 import { ArrowDown, ArrowUp, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -199,7 +200,7 @@ const PerguntaEditor = ({
   };
 
   const excluir = async () => {
-    if (!confirm(`Apagar a pergunta “${pergunta.label}” do padrão? Os levantamentos já criados não são alterados.`)) return;
+    if (!await confirmDialog(`Apagar a pergunta “${pergunta.label}” do padrão? Os levantamentos já criados não são alterados.`)) return;
     const { error } = await supabase.from("survey_template_questions").delete().eq("id", pergunta.id);
     if (error) return toast.error(error.message);
     toast.success("Pergunta apagada do padrão");

@@ -1546,7 +1546,7 @@ html.a11y-contrast *:focus-visible {
    então modo claro e escuro mantêm o mesmo "clima" do tema.
    Referências: Stripe/Linear/Notion (tokens semânticos), pôsteres retrô
    americanos (image-1/2), grides de cor vintage (image-3), rótulos de
-   apotécari@ (image-4) e The Boldest Co. (image-5).
+   boticário (image-4) e The Boldest Co. (image-5).
    ========================================================================= */
 
 contrast OK — all pairs pass
@@ -2128,7 +2128,7 @@ html.theme-feira body {
   background-size: 44px 44px;
 }
 
-/* Botânica — hachuras cruzadas de gravura de apotécari@ */
+/* Botânica — hachuras cruzadas de gravura de boticário */
 html.theme-botanica body {
   background-image:
     repeating-linear-gradient(45deg, color-mix(in oklch, var(--color-foreground) 4%, transparent) 0 1px, transparent 1px 14px),

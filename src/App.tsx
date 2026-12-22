@@ -7,6 +7,8 @@ import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { WorkspaceProvider } from "@/hooks/useWorkspace";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { PageLoading } from "@/components/PageSkeleton";
+import { ConfirmProvider } from "@/components/ConfirmDialog";
 
 const CommandPalette = lazy(() =>
   import("@/components/CommandPalette").then(({ CommandPalette: Component }) => ({ default: Component })),
@@ -62,16 +64,6 @@ const queryClient = new QueryClient({
   },
 });
 
-const PageLoading = () => (
-  <div
-    className="grid min-h-screen place-items-center bg-background px-4 text-sm text-muted-foreground"
-    role="status"
-    aria-live="polite"
-  >
-    Carregando página…
-  </div>
-);
-
 const AuthenticatedCommandPalette = () => {
   const { user } = useAuth();
   if (!user) return null;
@@ -89,6 +81,7 @@ const App = () => (
       <BrowserRouter>
         <AuthProvider>
           <WorkspaceProvider>
+            <ConfirmProvider>
             <AuthenticatedCommandPalette />
             <ErrorBoundary>
             <Suspense fallback={<PageLoading />}>
@@ -137,6 +130,7 @@ const App = () => (
               </Routes>
             </Suspense>
             </ErrorBoundary>
+            </ConfirmProvider>
           </WorkspaceProvider>
         </AuthProvider>
       </BrowserRouter>

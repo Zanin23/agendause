@@ -132,9 +132,9 @@ export default function CommercialAssessments() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
           {[
             { label: "Levantamentos", value: metrics.total, icon: FileSearch, tone: "text-primary" },
-            { label: "Em preenchimento", value: metrics.inProgress, icon: Users, tone: "text-amber-600" },
+            { label: "Em preenchimento", value: metrics.inProgress, icon: Users, tone: "text-amber-700 dark:text-amber-400" },
             { label: "Em análise", value: metrics.review, icon: AlertCircle, tone: "text-violet-600" },
-            { label: "Aprovados", value: metrics.approved, icon: CheckCircle2, tone: "text-emerald-600" },
+            { label: "Aprovados", value: metrics.approved, icon: CheckCircle2, tone: "text-emerald-700 dark:text-emerald-400" },
             { label: "Pendências", value: metrics.pending, icon: CalendarDays, tone: "text-orange-600" },
           ].map(({ label, value, icon: Icon, tone }) => (
             <Card key={label}>

@@ -289,7 +289,7 @@ export default function HandoffTerm() {
           <div className="flex items-center justify-between gap-4 mb-8 print-header-top">
             <img src={logoAsset.url} alt="Use Sistemas" className="h-9" />
             <div className="text-right">
-              <p className="text-[10px] uppercase tracking-[0.35em] text-muted-foreground print-muted">
+              <p className="text-xs uppercase tracking-[0.35em] text-muted-foreground print-muted">
                 Documento nº
               </p>
               <p className="text-xs font-mono tracking-wider mt-0.5">
@@ -298,7 +298,7 @@ export default function HandoffTerm() {
             </div>
           </div>
           <div className="text-center">
-            <p className="text-[10px] uppercase tracking-[0.4em] text-muted-foreground print-muted mb-3">
+            <p className="text-xs uppercase tracking-[0.4em] text-muted-foreground print-muted mb-3">
               Use Sistemas · Departamento de Implantação
             </p>
             <h1 className="doc-serif text-3xl sm:text-4xl font-normal tracking-tight leading-tight">
@@ -425,7 +425,7 @@ export default function HandoffTerm() {
         </section>
 
         <footer className="pt-8 mt-6 border-t border-foreground/20 print-hairline print-footer">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[10px] uppercase tracking-[0.22em] text-muted-foreground print-muted">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs uppercase tracking-[0.22em] text-muted-foreground print-muted">
             <span>Use Sistemas</span>
             <span>Termo de Passagem</span>
             <span>{format(new Date(), "dd/MM/yyyy")}</span>
@@ -458,7 +458,7 @@ export default function HandoffTerm() {
 
 const DocField = ({ label, value }: { label: string; value: string }) => (
   <div className="min-w-0">
-    <dt className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground print-muted">
+    <dt className="text-xs uppercase tracking-[0.2em] text-muted-foreground print-muted">
       {label}
     </dt>
     {/* nome de cliente/modalidade comprido quebra dentro da própria coluna,

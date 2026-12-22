@@ -1,7 +1,7 @@
 {
-  "name": "Use Sistemas — Agenda & Solicitações",
-  "short_name": "Use Sistemas",
-  "description": "Agenda de treinamentos, cronogramas e cobrança de solicitações da Use Sistemas.",
+  "name": "TreinaCheck — Agenda e aceite de treinamentos",
+  "short_name": "TreinaCheck",
+  "description": "Agenda de treinamentos, cronogramas de implantação e aceite do cliente no TreinaCheck, da Use Sistemas.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
