@@ -1,7 +1,7 @@
-// Links compartilhados com clientes precisam apontar para o domínio público.
-// O ambiente de preview (id-preview--*.lovable.app) exige login na Lovable,
-// então nunca deve ser usado em links de aceite/termo enviados a terceiros.
-const PUBLIC_ORIGIN = "https://agendause.lovable.app";
+// Links compartilhados com clientes precisam apontar para o domínio público
+// de produção (Vercel). Ambientes de preview/localhost nunca devem ser usados
+// em links de aceite/termo enviados a terceiros.
+const PUBLIC_ORIGIN = "https://agendause.vercel.app";
 
 export const publicOrigin = () => {
   const host = typeof window !== "undefined" ? window.location.hostname : "";
