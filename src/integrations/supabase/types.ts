@@ -1268,6 +1268,39 @@ export type Database = {
           },
         ]
       }
+      standalone_terms: {
+        Row: {
+          accepted_at: string | null
+          accepted_name: string | null
+          client_name: string
+          content: string
+          created_at: string
+          id: string
+          title: string
+          token: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_name?: string | null
+          client_name: string
+          content: string
+          created_at?: string
+          id?: string
+          title: string
+          token?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_name?: string | null
+          client_name?: string
+          content?: string
+          created_at?: string
+          id?: string
+          title?: string
+          token?: string
+        }
+        Relationships: []
+      }
       training_cancellation_terms: {
         Row: {
           cancellation_reason: string
@@ -2105,6 +2138,20 @@ export type Database = {
           _token: string
         }
         Returns: Json
+      }
+      get_standalone_term: {
+        Args: { _token: string }
+        Returns: {
+          accepted_at: string
+          accepted_name: string
+          client_name: string
+          content: string
+          title: string
+        }[]
+      }
+      accept_standalone_term: {
+        Args: { _name: string; _token: string }
+        Returns: boolean
       }
     }
     Enums: {
