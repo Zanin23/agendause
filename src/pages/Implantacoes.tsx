@@ -45,6 +45,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/usePermissions";
 import { supabase } from "@/integrations/supabase/client";
+import { ROTULO_CONCLUIDOS, separarPorConclusao } from "@/lib/schedulesOrdenacao";
 
 /* ---------------------------------------------------------------------------
    Implantações — a visão cruzada dos dois sistemas no MESMO banco:
@@ -206,6 +207,8 @@ const Implantacoes = () => {
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<"todos" | "risco" | "andamento" | "concluido" | "sem-relatorio" | "sem-agenda">("todos");
   const [aberto, setAberto] = useState<Record<string, boolean>>({});
+  // concluídas ficam num bloco próprio, recolhido por padrão
+  const [mostrarConcluidas, setMostrarConcluidas] = useState(false);
   const [editando, setEditando] = useState<Linha | null>(null);
   const timer = useRef<number | null>(null);
 
@@ -292,6 +295,13 @@ const Implantacoes = () => {
       return true;
     });
   }, [dados, busca, filtro]);
+
+  /** Concluídas (relatório 'concluido') separadas das que ainda estão em andamento. */
+  const { ativos: listaAtivas, concluidos: listaConcluidas } = useMemo(
+    () => separarPorConclusao<Linha>(lista, (l) => l.status_relatorio === "concluido"),
+    [lista],
+  );
+  const concluidasAbertas = mostrarConcluidas || busca.trim().length > 0 || filtro === "concluido";
 
   const kpis = useMemo(() => {
     const comAgenda = dados.filter((l) => !!l.schedule_id);
@@ -449,7 +459,7 @@ const Implantacoes = () => {
           </Card>
         ) : (
           <div className="space-y-3">
-            {lista.map((l) => {
+            {listaAtivas.map((l) => {
               const id = l.id || l.nome || "";
               const expandido = !!aberto[id];
               const st = STATUS[l.status_relatorio || ""] || STATUS.andamento;
@@ -732,6 +742,95 @@ const Implantacoes = () => {
                 </Card>
               );
             })}
+
+            {listaConcluidas.length > 0 && (
+              <section className="mt-4 rounded-2xl border border-border bg-card/40">
+                <button
+                  type="button"
+                  onClick={() => setMostrarConcluidas((v) => !v)}
+                  aria-expanded={concluidasAbertas}
+                  aria-controls="implantacoes-concluidas"
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {ROTULO_CONCLUIDOS} ({listaConcluidas.length})
+                    </span>
+                    <span className="hidden sm:inline text-xs text-muted-foreground truncate">
+                      — finalizadas, fora da lista das ativas
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${concluidasAbertas ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {concluidasAbertas && (
+                  <div id="implantacoes-concluidas" className="space-y-3 px-3 pb-3 sm:px-4 sm:pb-4">
+                    {listaConcluidas.map((l) => {
+                      const id = l.id || l.nome || "";
+                      const expandido = !!aberto[id];
+                      const st = STATUS[l.status_relatorio || ""] || STATUS.andamento;
+                      const crono = (l.cronograma || []) as CronogramaItem[];
+                      const fases = crono.reduce<Record<string, CronogramaItem[]>>((acc, item) => {
+                        const f = (item.fase || "Sem fase").trim() || "Sem fase";
+                        (acc[f] = acc[f] || []).push(item);
+                        return acc;
+                      }, {});
+                      return (
+                        <Card key={id} className="overflow-hidden opacity-80 transition-opacity hover:opacity-100">
+                          <CardContent className="p-0">
+                            <div className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <h2 className="text-lg font-semibold truncate">{l.nome || "(sem nome)"}</h2>
+                                  <Badge variant="outline" className={st.cls}>{st.label}</Badge>
+                                  {l.origem === "agenda" && <Badge variant="outline">só na agenda</Badge>}
+                                  {l.origem === "relatorio" && <Badge variant="outline">só no relatório</Badge>}
+                                </div>
+                                <p className="text-sm text-muted-foreground mt-1">
+                                  {l.tipo || "—"}
+                                  {l.status_text ? ` · ${l.status_text}` : ""}
+                                </p>
+                              </div>
+                              <div className="flex gap-2">
+                                {l.schedule_id && (
+                                  <Button size="sm" variant="outline" asChild>
+                                    <Link to={`/cronogramas/${l.schedule_id}`}>
+                                      <ClipboardList className="h-3.5 w-3.5 mr-1.5" /> Cronograma
+                                    </Link>
+                                  </Button>
+                                )}
+                                <Button size="sm" variant="ghost" onClick={() => setAberto((a) => ({ ...a, [id]: !expandido }))}>
+                                  {expandido ? <X className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                  <span className="sr-only">Detalhes</span>
+                                  <ChevronDown className={`h-3.5 w-3.5 ml-1 transition-transform ${expandido ? "rotate-180" : ""}`} />
+                                </Button>
+                              </div>
+                            </div>
+                            {expandido && (
+                              <div className="border-t border-border bg-muted/30 p-4 sm:p-5 space-y-2">
+                                <p className="text-sm text-muted-foreground">Cronograma publicado no relatório: {(l.cronograma || []).length} itens.</p>
+                                <p className="text-xs text-muted-foreground">
+                                  itens do cronograma: {l.itens_concluidos || 0}/{l.itens_total || 0} concluídos
+                                </p>
+                                {l.schedule_id && (
+                                  <Button size="sm" variant="outline" asChild>
+                                    <Link to={`/cronogramas/${l.schedule_id}/visualizar`}>
+                                      <Eye className="h-3.5 w-3.5 mr-1.5" /> Ver organograma
+                                    </Link>
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
           </div>
         )}
       </main>

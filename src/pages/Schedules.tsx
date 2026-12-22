@@ -3,7 +3,7 @@ import { confirmDialog } from "@/components/ConfirmDialog";
 import { Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Plus, ClipboardList, Search, ExternalLink, Trash2, Send, CheckCircle2, Network, ListPlus, Building2, RotateCcw } from "lucide-react";
+import { Plus, ClipboardList, Search, ExternalLink, Trash2, Send, CheckCircle2, Network, ListPlus, Building2, RotateCcw, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -150,6 +150,8 @@ export default function Schedules() {
   const [loading, setLoading] = useState(true);
   const [filtro, setFiltro] = useState<"todos" | "implantacao" | "livre">("todos");
   const [busca, setBusca] = useState("");
+  // O bloco de concluídos fica recolhido para não se misturar com os ativos.
+  const [mostrarConcluidos, setMostrarConcluidos] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -375,23 +377,46 @@ export default function Schedules() {
           </Card>
         ) : (
           <div className="grid gap-3">
-            {ativos.map((r) => (
-              <ScheduleCard key={r.id} {...propsDoCard(r)} />
-            ))}
+            {ativos.length > 0 && (
+              <div className="grid gap-3">
+                {ativos.map((r) => (
+                  <ScheduleCard key={r.id} {...propsDoCard(r)} />
+                ))}
+              </div>
+            )}
 
             {concluidos.length > 0 && (
-              <>
-                <div className="mt-4 flex items-center gap-3">
-                  <div className="h-px flex-1 bg-border" />
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {ROTULO_CONCLUIDOS} ({concluidos.length})
-                  </h2>
-                  <div className="h-px flex-1 bg-border" />
-                </div>
-                {concluidos.map((r) => (
-                  <ScheduleCard key={r.id} {...propsDoCard(r, true)} />
-                ))}
-              </>
+              <section className="mt-4 rounded-2xl border border-border bg-card/40">
+                <button
+                  type="button"
+                  onClick={() => setMostrarConcluidos((v) => !v)}
+                  aria-expanded={mostrarConcluidos || busca.trim().length > 0}
+                  aria-controls="cronogramas-concluidos"
+                  className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {ROTULO_CONCLUIDOS} ({concluidos.length})
+                    </span>
+                    <span className="hidden sm:inline text-xs text-muted-foreground truncate">
+                      — finalizados, fora da lista dos ativos
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${
+                      mostrarConcluidos || busca.trim().length > 0 ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {(mostrarConcluidos || busca.trim().length > 0) && (
+                  <div id="cronogramas-concluidos" className="grid gap-3 px-3 pb-3 sm:px-4 sm:pb-4">
+                    {concluidos.map((r) => (
+                      <ScheduleCard key={r.id} {...propsDoCard(r, true)} />
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
           </div>
         )}
