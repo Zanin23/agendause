@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { publicUrl } from "@/lib/publicUrl";
 
 type Term = { id: string; title: string; client_name: string; content: string; token: string; accepted_at: string | null; accepted_name: string | null };

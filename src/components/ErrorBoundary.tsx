@@ -18,7 +18,7 @@ export class ErrorBoundary extends Component<Props, State> {
   state: State = { erro: null };
 
   static getDerivedStateFromError(error: Error): State {
-    return { erro };
+    return { erro: error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
