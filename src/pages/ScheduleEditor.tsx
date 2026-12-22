@@ -15,6 +15,7 @@ import { SurveyTab } from "@/components/SurveyTab";
 import { SchedulePauseControl } from "@/components/SchedulePauseControl";
 import { ScheduleStatusControl } from "@/components/ScheduleStatusControl";
 import { PhaseDateShiftDialog } from "@/components/PhaseDateShiftDialog";
+import { DateField } from "@/components/DateField";
 import { SignatureLinkDialog, type LinkTarget } from "@/components/SignatureLinkDialog";
 import { estaConcluida } from "@/lib/schedule";
 import { assinaturaDispensada, assinaturaPendente, COR_PENDENTE_ASSINATURA } from "@/lib/signatureLinks";
@@ -1073,7 +1074,7 @@ export default function ScheduleEditor() {
               )}
               <div className="space-y-1.5">
                 <label className="text-xs uppercase tracking-wider text-muted-foreground">Início</label>
-                <Input type="date" value={schedule.start_date} onChange={(e) => updateSchedule({ start_date: e.target.value })} />
+                <DateField value={schedule.start_date} onCommit={(v) => v && updateSchedule({ start_date: v })} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs uppercase tracking-wider text-muted-foreground">Email cliente</label>
@@ -1479,7 +1480,7 @@ export default function ScheduleEditor() {
                                   <div className="space-y-1">
                                     <label className="text-xs uppercase text-muted-foreground">Prevista</label>
                                     <div className="flex items-center gap-1">
-                                      <Input type="date" value={item.planned_date || ""} onChange={(e) => updateItem(phase.id, item.id, { planned_date: e.target.value || null })} disabled={!canEdit} />
+                                      <DateField value={item.planned_date} onCommit={(v) => updateItem(phase.id, item.id, { planned_date: v || null })} disabled={!canEdit} />
                                       {canEdit && item.planned_date && (
                                         <Button
                                           variant="ghost"
@@ -1496,7 +1497,7 @@ export default function ScheduleEditor() {
                                   </div>
                                   <div className="space-y-1">
                                     <label className="text-xs uppercase text-muted-foreground">Conclusão</label>
-                                    <Input type="date" value={item.done_date || ""} onChange={(e) => updateItem(phase.id, item.id, { done_date: e.target.value || null })} disabled={!canEdit} />
+                                    <DateField value={item.done_date} onCommit={(v) => updateItem(phase.id, item.id, { done_date: v || null })} disabled={!canEdit} />
                                   </div>
                                   <div className="space-y-1">
                                     <label className="text-xs uppercase text-muted-foreground">Status</label>
