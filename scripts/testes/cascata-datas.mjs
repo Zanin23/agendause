@@ -63,4 +63,17 @@ teste("data inválida ou item ausente não gera alterações", () => {
   assert.deepEqual(remapearDatasPosteriores(base, "A", ""), []);
 });
 
+// 7) Trava de segurança: data absurda (ano digitado errado) não arrasta o cronograma.
+teste("data com ano absurdo (0202-01-06) não gera nenhuma alteração", () => {
+  assert.deepEqual(remapearDatasPosteriores(base, "A", "0202-01-06"), []);
+});
+teste("data com delta absurdo (mais de 2 anos) não cascateia", () => {
+  // A de 2026-01-05 para 2029-01-05: +1096 dias — data suspeita, não mexe no resto.
+  assert.deepEqual(remapearDatasPosteriores(base, "A", "2029-01-05"), []);
+});
+teste("delta grande mas dentro do limite ainda cascateia (ex.: +200 dias)", () => {
+  const res = remapearDatasPosteriores(base, "A", "2026-07-24"); // +200 dias
+  assert.ok(res.length > 0);
+});
+
 console.log(`\nCascata de datas: ${passou} cenário(s) passaram.`);

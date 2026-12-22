@@ -416,6 +416,11 @@ export function remapearDatasPosteriores(
 ): AlteracaoData[] {
   const nova = diaISO(novaDataISO);
   if (!nova) return [];
+  // Sanidade: uma data absurda (ano digitado errado, ex.: 0202-01-06 ou
+  // 20262-01-06) geraria um delta de milhares de dias e empurraria o
+  // cronograma inteiro para o ano 3851. Nunca cascatear com esse delta.
+  const anoNovo = Number(nova.slice(0, 4));
+  if (anoNovo < ANO_MIN || anoNovo > ANO_MAX) return [];
 
   const comData = items
     .map((i) => ({
@@ -444,6 +449,11 @@ export function remapearDatasPosteriores(
 
   // Só empurra para a frente: mudança para data mais ceda não mexe no resto.
   if (delta <= 0) return [];
+
+  // Trava de segurança: deslocamentos grandes (mais de ~2 anos) são quase
+  // sempre data digitada errada — não arrasta o cronograma inteiro junto.
+  const MAX_DELTA_DIAS = 730;
+  if (delta > MAX_DELTA_DIAS) return [];
 
   const resultado: Record<string, string> = { [changedId]: nova };
 
