@@ -266,4 +266,26 @@ teste("motivo do atraso do módulo chega ao relatório público", () => {
   assert.equal(d.modules[0].delay_reason, "Cliente aguardando liberar acessos.");
 });
 
+teste("módulo só com tarefas sem data prevista não fica atrasado, mesmo com término previsto vencido", () => {
+  const dados = agenda(
+    [{ id: "f1", position: 0, title: "Fase 1", items: [item("a", "pending", null), item("b", "overdue", null)] }],
+    [
+      {
+        id: "m1",
+        position: 0,
+        title: "Módulo 1",
+        planned_start_date: "2026-11-01",
+        planned_end_date: "2026-12-01",
+        actual_end_date: null,
+        phase_ids: ["f1"],
+      },
+    ],
+  );
+  const d = dashboardData(dados, HOJE);
+  assert.notEqual(d.modules[0].state, "overdue");
+  assert.equal(d.modules[0].deadlineOverdue, false);
+  assert.equal(d.modules[0].overdueItems, 0);
+  assert.equal(d.delayedCount, 0);
+});
+
 console.log(`\nRelatório público: ${passou} cenário(s) passaram.`);
