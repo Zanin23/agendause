@@ -207,15 +207,24 @@ export default function SchedulePrint() {
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
                           {it.title}
-                          <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium uppercase tracking-wider ${
-                            STATUS_PILL[it.status] || "bg-gray-100 text-gray-600"
-                          }`}>
-                            {STATUS_LABELS[it.status] || it.status}
-                          </span>
+                          {it.status === "overdue" && !it.planned_date ? (
+                            <span className="text-xs px-1.5 py-0.5 rounded-full font-medium uppercase tracking-wider bg-gray-200 text-gray-700">
+                              A definir data
+                            </span>
+                          ) : (
+                            <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium uppercase tracking-wider ${
+                              STATUS_PILL[it.status] || "bg-gray-100 text-gray-600"
+                            }`}>
+                              {STATUS_LABELS[it.status] || it.status}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-black/60">
                           {showDates && it.planned_date && (
                             <> · Previsto: {fmtDate(it.planned_date)}</>
+                          )}
+                          {showDates && !it.planned_date && it.status !== "done" && it.status !== "validated" && it.status !== "not_applicable" && (
+                            <> · A definir data</>
                           )}
                           {showDates && it.trainings?.scheduled_at && (
                             <> · Visita agendada: {fmtDate(it.trainings.scheduled_at)}</>
