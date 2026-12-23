@@ -19,7 +19,7 @@ import { DateField } from "@/components/DateField";
 import { SignatureLinkDialog, type LinkTarget } from "@/components/SignatureLinkDialog";
 import { estaConcluida } from "@/lib/schedule";
 import { assinaturaDispensada, assinaturaPendente, COR_PENDENTE_ASSINATURA } from "@/lib/signatureLinks";
-import { AVISO_FORA_DO_PRAZO, COR_AVISO, emAndamento, passouDaDataPrevista } from "@/lib/prazos";
+import { AVISO_FORA_DO_PRAZO, COR_AVISO, ROTULO_SEM_DATA, emAndamento, passouDaDataPrevista, semDataPrevista } from "@/lib/prazos";
 import { ClipboardList, ListChecks, ClipboardCheck, Layers, BarChart3 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
 import { supabase } from "@/integrations/supabase/client";
@@ -1317,7 +1317,7 @@ export default function ScheduleEditor() {
                                 title={item.status === "validated" ? "Validado por assinatura — clique para reabrir" : estaConcluida(item.status) ? "Reabrir como pendente" : "Marcar concluído"}
                               >
                                 <StatusIcon
-                                  className={`h-5 w-5 ${item.status === "overdue" ? "text-[#DC2626]" : item.status === "validated" ? "text-[#16A34A]" : item.status === "done" ? "text-primary" : "text-muted-foreground"}`}
+                                  className={`h-5 w-5 ${item.status === "overdue" && !semDataPrevista(item) ? "text-[#DC2626]" : item.status === "validated" ? "text-[#16A34A]" : item.status === "done" ? "text-primary" : "text-muted-foreground"}`}
                                 />
                               </button>
                               <button
@@ -1327,9 +1327,17 @@ export default function ScheduleEditor() {
                                 <span className={`flex-1 min-w-0 basis-full sm:basis-0 truncate text-sm ${estaConcluida(item.status) ? "line-through text-muted-foreground" : ""}`}>
                                   {item.title || <span className="italic text-muted-foreground">Sem título</span>}
                                 </span>
-                                {item.planned_date && (
+                                {item.planned_date ? (
                                   <span className="text-[11px] sm:text-xs text-muted-foreground tabular-nums">
                                     {formatarData(item.planned_date, "d MMM", item.planned_date)}
+                                  </span>
+                                ) : !estaConcluida(item.status) && item.status !== "not_applicable" && item.status !== "overdue" && !item.cancelled_at && (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded border border-dashed border-border px-2 py-0.5 text-xs text-muted-foreground"
+                                    title="Sem data prevista: esta etapa não conta como atrasada"
+                                  >
+                                    <CalendarClock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    {ROTULO_SEM_DATA}
                                   </span>
                                 )}
                                 {item.training_id && (() => {
@@ -1346,9 +1354,15 @@ export default function ScheduleEditor() {
                                     </span>
                                   );
                                 })()}
-                                <span className={`text-xs px-2 py-0.5 rounded ${STATUS_COLORS[item.status]}`}>
-                                  {STATUS_LABELS[item.status]}
-                                </span>
+                                {item.status === "overdue" && semDataPrevista(item) ? (
+                                  <span className="text-xs px-2 py-0.5 rounded bg-muted text-muted-foreground" title="Marcada como atrasada, mas sem data prevista ela não conta como atraso">
+                                    {ROTULO_SEM_DATA}
+                                  </span>
+                                ) : (
+                                  <span className={`text-xs px-2 py-0.5 rounded ${STATUS_COLORS[item.status]}`}>
+                                    {STATUS_LABELS[item.status]}
+                                  </span>
+                                )}
                                 {emAndamento(item.status) && !item.cancelled_at && passouDaDataPrevista(item.planned_date, hojeIso) && (
                                   <span
                                     className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium"

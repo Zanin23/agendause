@@ -38,9 +38,14 @@ teste("pendente após a data prevista é atraso crítico (vermelho)", () => {
   assert.equal(emAndamentoForaDoPrazo(it, HOJE), false);
 });
 
-teste("status 'atrasado' manual continua sendo atraso crítico", () => {
-  assert.equal(atrasadaCritica(item("overdue", null), HOJE), true);
+teste("status 'atrasado' manual com data continua sendo atraso crítico", () => {
   assert.equal(atrasadaCritica(item("overdue", "2026-12-30"), HOJE), true);
+});
+
+teste("sem data prevista nunca conta como atraso ('A definir data')", () => {
+  assert.equal(atrasadaCritica(item("overdue", null), HOJE), false);
+  assert.equal(atrasadaCritica(item("pending", null), HOJE), false);
+  assert.equal(emAndamentoForaDoPrazo(item("in_progress", null), HOJE), false);
 });
 
 teste("concluída, validada, não aplicável e cancelada nunca contam atraso", () => {

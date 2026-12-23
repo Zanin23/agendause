@@ -70,12 +70,20 @@ export const estaFinalizada = (item: ItemPrazo) =>
 export const emAndamentoForaDoPrazo = (item: ItemPrazo, hoje: string): boolean =>
   entraNaConta(item) && emAndamento(item.status) && passouDaDataPrevista(item.planned_date, hoje);
 
+/** Etapa sem data prevista preenchida: não entra em conta de atraso. */
+export const semDataPrevista = (item: ItemPrazo): boolean => !diaValido(item.planned_date);
+
+/** Rótulo de etapa sem data prevista. */
+export const ROTULO_SEM_DATA = "A definir data";
+
 /**
  * Atraso crítico (vermelho): só para etapas que NÃO estão em andamento e NÃO
  * estão finalizadas (pendente, não iniciado, bloqueado ou marcado "Atrasado").
+ * Sem data prevista, nunca é atraso: a etapa fica "A definir data".
  */
 export const atrasadaCritica = (item: ItemPrazo, hoje: string): boolean =>
   entraNaConta(item) &&
+  !semDataPrevista(item) &&
   !estaConcluida(item.status) &&
   !emAndamento(item.status) &&
   (item.status === "overdue" || passouDaDataPrevista(item.planned_date, hoje));
