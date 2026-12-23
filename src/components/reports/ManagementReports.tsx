@@ -762,7 +762,7 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
                         <div>Finalização real: <span className="text-foreground">{fmt(r.m.actual_end_date)}</span></div>
                         <div className={r.atrasado ? "text-destructive font-medium" : ""}>{r.atrasado ? "Atrasado" : "No prazo"}</div>
                       </div>
-                      {r.atrasado && r.delay && <p className="text-xs text-destructive">⚠ Módulo atrasado: {r.delay}</p>}
+                      {r.delay?.trim() && <p className="text-xs text-destructive">⚠ Motivo do atraso do módulo: {r.delay.trim()}</p>}
                       {r.schedDelay && <p className="text-xs text-amber-700 dark:text-amber-300">Atraso geral ({r.sc.client_name}): {r.schedDelay}</p>}
                     </CardContent>
                   </Card>
