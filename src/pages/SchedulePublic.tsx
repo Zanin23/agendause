@@ -556,6 +556,13 @@ function ModuleCard({
             </p>
           )}
 
+          {module.delay_reason?.trim() && (
+            <p className="mt-3 rounded-lg border border-[#DC2626]/30 bg-[#DC2626]/5 px-3 py-2 text-xs leading-5 text-foreground">
+              <span className="font-semibold" style={{ color: FIXED_STATUS.overdue.color }}>Motivo do atraso do módulo:</span>{" "}
+              {module.delay_reason.trim()}
+            </p>
+          )}
+
           {(validated || cancelled || pending || dismissed) && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {validated && <ValidatedSeal at={module.validated_at} by={module.validated_by} />}

@@ -246,4 +246,24 @@ teste("etapa concluída com observação mantém o texto disponível para o rela
   assert.equal(it.notes.trim(), "Conferido com o cliente na visita.");
 });
 
+teste("motivo do atraso do módulo chega ao relatório público", () => {
+  const dados = agenda(
+    [{ id: "f1", position: 0, title: "Fase 1", items: [item("a", "pending", "2026-12-01")] }],
+    [
+      {
+        id: "m1",
+        position: 0,
+        title: "Módulo 1",
+        planned_start_date: "2026-11-01",
+        planned_end_date: "2026-12-01",
+        actual_end_date: null,
+        phase_ids: ["f1"],
+        delay_reason: "Cliente aguardando liberar acessos.",
+      },
+    ],
+  );
+  const d = dashboardData(dados, HOJE);
+  assert.equal(d.modules[0].delay_reason, "Cliente aguardando liberar acessos.");
+});
+
 console.log(`\nRelatório público: ${passou} cenário(s) passaram.`);

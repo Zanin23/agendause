@@ -128,6 +128,8 @@ export type ModuleView = {
   attentionItems: number;
   deadlineOverdue: boolean;
   state: ProgressState;
+  /** Motivo do atraso do módulo, preenchido no cronograma (vai para o relatório). */
+  delay_reason?: string | null;
   validated_at?: string | null;
   validated_by?: string | null;
   cancelled_at?: string | null;
@@ -238,7 +240,7 @@ export function phaseView(phase: PublicPhase, today: string): PhaseView {
 }
 
 export function moduleView(
-  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date" | "validated_at" | "validated_by" | "cancelled_at" | "cancelled_by" | "signature_dismissed_at">,
+  source: Pick<PublicModule, "id" | "position" | "title" | "planned_start_date" | "planned_end_date" | "actual_end_date" | "delay_reason" | "validated_at" | "validated_by" | "cancelled_at" | "cancelled_by" | "signature_dismissed_at">,
   phases: PhaseView[],
   today: string,
 ): ModuleView {
