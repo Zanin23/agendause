@@ -15,6 +15,7 @@ import {
   atrasadaCritica,
   emAndamentoForaDoPrazo,
   estaFinalizada,
+  semDataPrevista,
 } from "./prazos.ts";
 
 export type PublicItem = {
@@ -211,8 +212,10 @@ export function phaseView(phase: PublicPhase, today: string): PhaseView {
   // atraso (pendentes vencidas). Se as vencidas estão "Em andamento", a fase
   // segue em andamento com o aviso discreto — não vira fase atrasada.
   const itensEmAberto = items.filter((item) => !estaFinalizada(item));
+  // Etapa sem data prevista ("A definir data") não coloca a fase em atraso.
   const pastPlannedEnd = Boolean(
-    endDate && endDate < today && done < total && itensEmAberto.some((item) => !isLateWarning(item, today)),
+    endDate && endDate < today && done < total &&
+    itensEmAberto.some((item) => !semDataPrevista(item) && !isLateWarning(item, today)),
   );
   const state: ProgressState = allDone
     ? "completed"
@@ -256,8 +259,11 @@ export function moduleView(
   // Igual à fase: a previsão de término só coloca o módulo em atraso quando há
   // etapa em aberto que NÃO está "Em andamento" (essas têm só o aviso âmbar).
   const abertas = items.filter((item) => !estaFinalizada(item));
+  // Etapa sem data prevista ("A definir data") não coloca o módulo em atraso,
+  // mesmo se a previsão de término do módulo já passou.
   const deadlineOverdue = Boolean(
-    endDate && endDate < today && !complete && abertas.some((item) => !isLateWarning(item, today)),
+    endDate && endDate < today && !complete &&
+    abertas.some((item) => !semDataPrevista(item) && !isLateWarning(item, today)),
   );
   const state: ProgressState = complete
     ? "completed"

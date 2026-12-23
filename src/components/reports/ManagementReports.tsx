@@ -302,7 +302,11 @@ export default function ManagementReports({ initialClient }: { initialClient?: s
         const acts = links.flatMap((l) => itemsByPhase.get(l.phaseId) || []).filter((it) => phaseSched.get(it.phase_id) === m.schedule_id);
         const valid = acts.filter((it) => it.status !== "not_applicable");
         const done = valid.filter((it) => it.status === "done" || it.status === "validated").length;
-        const atrasado = !!m.planned_end_date && !m.actual_end_date && new Date(m.planned_end_date + "T23:59:59") < today;
+        // Etapa sem data prevista ("A definir data") não coloca o módulo em atraso:
+        // só conta se houver etapa aberta com data prevista preenchida.
+        const temEtapaAbertaComData = valid.some((it) =>
+          it.planned_date && it.status !== "done" && it.status !== "validated" && it.status !== "in_progress");
+        const atrasado = !!m.planned_end_date && !m.actual_end_date && temEtapaAbertaComData && new Date(m.planned_end_date + "T23:59:59") < today;
         return { m, sc: schedMap.get(m.schedule_id)!, threads: links, total: valid.length, done, pct: pct(done, valid.length), atrasado, delay: m.delay_reason, schedDelay: schedMap.get(m.schedule_id)?.delay_reason || null };
       })
       .sort((a, b) => (a.sc.client_name + a.m.title).localeCompare(b.sc.client_name + b.m.title));
