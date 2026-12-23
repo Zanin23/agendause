@@ -1896,8 +1896,15 @@ function ModulesPanel({
       <div className="grid gap-4">
         {modules.map((m) => {
           const prog = progressOf(m);
+          // Mesma regra do relatório: etapa sem data prevista ("A definir data")
+          // não coloca o módulo em atraso — só conta se houver etapa aberta
+          // (fora de "Em andamento") com data prevista preenchida.
+          const temEtapaAbertaComData = phases
+            .filter((f) => m.phase_ids.includes(f.id))
+            .flatMap((f) => f.items)
+            .some((i) => !semDataPrevista(i) && !estaConcluida(i.status) && !emAndamento(i.status) && i.status !== "not_applicable" && !i.cancelled_at);
           const atrasado =
-            !!m.planned_end_date && !m.actual_end_date && new Date(m.planned_end_date + "T23:59:59") < new Date();
+            !!m.planned_end_date && !m.actual_end_date && temEtapaAbertaComData && new Date(m.planned_end_date + "T23:59:59") < new Date();
           return (
             <Card key={m.id}>
               <CardContent className="p-4 space-y-3">
